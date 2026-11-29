@@ -4,7 +4,8 @@
 # NEXT_PUBLIC_* values are baked into the browser bundle at build time, so pass
 # them as build args. Never put secrets in NEXT_PUBLIC_ variables.
 
-FROM node:20-alpine AS base
+# Node 22 LTS, the same as CI (Node 20 reached end-of-life in April 2026).
+FROM node:22-alpine AS base
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 

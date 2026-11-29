@@ -64,6 +64,8 @@ docker run -p 3000:3000 sims-frontend
 
 `SIMS_PORT` changes the host port used by compose. Never put secrets in `NEXT_PUBLIC_` variables.
 
+Pushes to `main` deploy automatically through GitHub Actions (type check and lint, image build, deploy over SSH), with a one-click Rollback workflow. Setup, secrets and the server layout are in [docker/README.md](docker/README.md).
+
 ## Environment
 
 | Variable | Default | Meaning |
