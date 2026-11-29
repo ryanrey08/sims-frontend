@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { FormErrorBanner } from "@/components/forms/FormErrorBanner";
 import { FormField, fieldA11y } from "@/components/forms/FormField";
-import { apiConfig } from "@/services/api/apiConfig";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useLoginMutation } from "@/services/api/endpoints/authApi";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectAuth } from "@/store/features/authSlice";
@@ -24,6 +24,8 @@ const DEMO_ACCOUNTS = [
   { label: "Requester", email: "requester@sims.local" },
 ];
 const DEMO_PASSWORD = "Password@123";
+/** Demo accounts exist only while sign-in itself uses the mock API. */
+const SHOW_DEMO_ACCOUNTS = !isRealResource("auth");
 
 export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -37,8 +39,8 @@ export function LoginForm() {
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "", remember: true } });
 
   // On success the auth slice updates and AuthLayout redirects.
-  const onSubmit = handleSubmit(async ({ email, password }) => {
-    await login({ email, password }).unwrap().catch(() => undefined);
+  const onSubmit = handleSubmit(async ({ email, password, remember }) => {
+    await login({ email, password, remember }).unwrap().catch(() => undefined);
   });
 
   return (
@@ -87,7 +89,7 @@ export function LoginForm() {
           </Button>
         </form>
 
-        {apiConfig.mode === "mock" && (
+        {SHOW_DEMO_ACCOUNTS && (
           <div className="mt-8 rounded-xl border border-brand-100 bg-brand-50/60 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold text-brand-900">
               <Info className="h-4 w-4" /> Demo accounts (mock API)

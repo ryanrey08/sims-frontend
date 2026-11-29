@@ -21,9 +21,9 @@ same setup: GitHub Actions builds the image, the server only pulls and starts it
    Layers are cached, so dependencies are reinstalled only when
    `package-lock.json` changes. `NEXT_PUBLIC_*` values come from repository
    variables (Settings → Secrets and variables → Actions → **Variables**):
-   `NEXT_PUBLIC_API_MODE` (default `mock`), `NEXT_PUBLIC_API_BASE_URL`
-   (default `http://localhost:8000/api`), `NEXT_PUBLIC_MOCK_DELAY_MS`
-   (default `400`). Never put secrets in them.
+   `NEXT_PUBLIC_API_MODE` (default `mock`), `NEXT_PUBLIC_API_REAL_RESOURCES`
+   (default empty), `NEXT_PUBLIC_API_BASE_URL` (default `/api/backend`),
+   `NEXT_PUBLIC_MOCK_DELAY_MS` (default `400`). Never put secrets in them.
 3. **deploy**: connects over SSH and sends `deploy <commit>` plus a
    short-lived, read-only registry token. Nothing else is sent.
 
@@ -52,10 +52,26 @@ On the server, as root: `sims-deploy releases`, then `sims-deploy rollback`.
 | | |
 | --- | --- |
 | Checkout | `/root/sims-frontend` (on `main`; deploys check out the released commit) |
-| Settings | `/root/sims-frontend/.env.docker`: `FRONTEND_BIND=127.0.0.1`, `SIMS_PORT=3102` |
+| Settings | `/root/sims-frontend/.env.docker`: `FRONTEND_BIND=127.0.0.1`, `SIMS_PORT=3102`, `SIMS_BACKEND_API_URL=http://10.104.0.8/api/v1/sims` (the backend over the private network) |
 | Public address | Caddy (`/etc/caddy/Caddyfile`) serves port 3002 → `127.0.0.1:3102`. With a domain, replace `:3002` with the domain name |
 
 eBudget uses loopback port 3100 and NGAS 3101, so SIMS takes 3102.
+
+## Signing in with real accounts
+
+With the repository variable `NEXT_PUBLIC_API_REAL_RESOURCES=auth`, people sign
+in with real backend accounts (created with `system:create-user sims ...` on the
+backend server), and the demo accounts stop working. Every other screen keeps
+demo data until the backend serves it; add more names to the variable (for
+example `auth,users`) as backend endpoints become available.
+
+The browser never calls the backend directly. It calls this app's own
+`/api/backend/*` routes (`src/app/api/backend`), which forward to
+`SIMS_BACKEND_API_URL` and keep the backend token in an httpOnly cookie that
+page scripts cannot read. So the backend needs no CORS change.
+
+A backend super admin sees every SIMS screen. Other accounts only get the SIMS
+permissions the backend has for SIMS so far: users, roles and reports.
 
 ## One-time server setup
 

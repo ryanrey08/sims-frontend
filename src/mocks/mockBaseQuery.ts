@@ -1,5 +1,5 @@
 import type { BaseQueryFn, FetchArgs } from "@reduxjs/toolkit/query";
-import { apiConfig } from "@/services/api/apiConfig";
+import { apiConfig, COOKIE_SESSION_TOKEN } from "@/services/api/apiConfig";
 import type { AuthState } from "@/store/features/authSlice";
 import { sessionExpired } from "@/store/features/authSlice";
 import type { ApiError } from "@/types/api";
@@ -39,7 +39,14 @@ export const mockBaseQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> =
 
   const token = (api.getState() as { auth: AuthState }).auth.token;
   const db = getDb();
-  const userId = token ? (db.sessions[token] ?? null) : null;
+  // Signed in for real (the token is in the httpOnly cookie): demo screens act as the first
+  // active demo user, so they keep working until the backend serves them.
+  const userId =
+    token === COOKIE_SESSION_TOKEN
+      ? (db.users.find((user) => user.status === "active")?.id ?? null)
+      : token
+        ? (db.sessions[token] ?? null)
+        : null;
 
   if (!matched.route.public && !userId) {
     api.dispatch(sessionExpired());

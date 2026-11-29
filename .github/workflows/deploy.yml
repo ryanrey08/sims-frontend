@@ -69,7 +69,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             NEXT_PUBLIC_API_MODE=${{ vars.NEXT_PUBLIC_API_MODE || 'mock' }}
-            NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api' }}
+            NEXT_PUBLIC_API_REAL_RESOURCES=${{ vars.NEXT_PUBLIC_API_REAL_RESOURCES || '' }}
+            NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL || '/api/backend' }}
             NEXT_PUBLIC_MOCK_DELAY_MS=${{ vars.NEXT_PUBLIC_MOCK_DELAY_MS || '400' }}
           cache-from: type=gha,scope=sims
           cache-to: type=gha,scope=sims,mode=max

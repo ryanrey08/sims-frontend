@@ -1,18 +1,21 @@
 import { fetchBaseQuery, type BaseQueryFn, type FetchArgs, type FetchBaseQueryError } from "@reduxjs/toolkit/query/react";
 import type { ApiError } from "@/types/api";
 import { toQueryString } from "@/lib/utils/query";
-import { sessionExpired, type AuthState } from "@/store/features/authSlice";
-import { apiConfig } from "./apiConfig";
+import { sessionExpired } from "@/store/features/authSlice";
+import { apiConfig, shouldMock } from "./apiConfig";
 
 export type AppBaseQuery = BaseQueryFn<string | FetchArgs, unknown, ApiError>;
 
+/**
+ * Real requests go to the same-origin proxy (src/app/api/backend), which adds the backend token
+ * from the httpOnly cookie. The browser sends that cookie by itself; no token is handled here.
+ */
 const rawRealBaseQuery = fetchBaseQuery({
   baseUrl: apiConfig.baseUrl,
   timeout: apiConfig.timeoutMs,
+  credentials: "same-origin",
   paramsSerializer: (params) => toQueryString(params),
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as { auth: AuthState }).auth.token;
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+  prepareHeaders: (headers) => {
     headers.set("Accept", "application/json");
     return headers;
   },
@@ -21,7 +24,8 @@ const rawRealBaseQuery = fetchBaseQuery({
 /** Converts any fetchBaseQuery error into the app-wide ApiError shape. */
 export function normalizeError(error: FetchBaseQueryError): ApiError {
   if (typeof error.status === "number") {
-    const data = (error.data ?? {}) as { message?: string; errors?: Record<string, string[] | string> };
+    // The backend answers with problem+json (`detail`); the mock API with `message`.
+    const data = (error.data ?? {}) as { message?: string; detail?: string; errors?: Record<string, string[] | string> };
     const errors = data.errors
       ? Object.fromEntries(
           Object.entries(data.errors).map(([field, value]) => [field, Array.isArray(value) ? value : [value]]),
@@ -37,7 +41,7 @@ export function normalizeError(error: FetchBaseQueryError): ApiError {
             : error.status >= 500
               ? "The server encountered an error. Please try again later."
               : "The request could not be completed.";
-    return { status: error.status, message: data.message ?? fallback, errors };
+    return { status: error.status, message: data.message ?? data.detail ?? fallback, errors };
   }
   if (error.status === "FETCH_ERROR") {
     return { status: error.status, message: "Unable to reach the server. Check your connection or API URL." };
@@ -71,5 +75,11 @@ const mockBaseQuery: AppBaseQuery = async (args, api, extraOptions) => {
   return handler(args, api, extraOptions);
 };
 
-/** The single base query used by the shared API slice. Selected by NEXT_PUBLIC_API_MODE. */
-export const appBaseQuery: AppBaseQuery = apiConfig.mode === "mock" ? mockBaseQuery : realBaseQuery;
+/**
+ * The single base query used by the shared API slice: real or mock per request, decided by
+ * {@link shouldMock} (NEXT_PUBLIC_API_MODE and NEXT_PUBLIC_API_REAL_RESOURCES).
+ */
+export const appBaseQuery: AppBaseQuery = (args, api, extraOptions) => {
+  const url = typeof args === "string" ? args : args.url;
+  return shouldMock(url) ? mockBaseQuery(args, api, extraOptions) : realBaseQuery(args, api, extraOptions);
+};
