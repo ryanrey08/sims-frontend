@@ -17,6 +17,8 @@ const rawRealBaseQuery = fetchBaseQuery({
   paramsSerializer: (params) => toQueryString(params),
   prepareHeaders: (headers) => {
     headers.set("Accept", "application/json");
+    // Required by the proxy's cross-site check (rejectCrossSite in src/lib/server/backend.ts).
+    headers.set("X-Requested-With", "XMLHttpRequest");
     return headers;
   },
 });

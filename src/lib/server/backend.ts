@@ -36,18 +36,38 @@ export function problem(status: number, code: string, detail: string): NextRespo
 }
 
 /**
- * CSRF guard for state-changing requests: the auth cookie is sent automatically, so require the
- * browser's Origin header to match this host. (SameSite=Lax already blocks most cross-site POSTs.)
+ * Whether the Origin header names the host the browser sent this request to. Compared with the
+ * Host (or a reverse proxy's X-Forwarded-Host) header, not `req.nextUrl.origin`, which reports the
+ * bind address (http://0.0.0.0:3000) in Docker or behind a proxy.
  */
-export function isSameOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get("origin");
-  if (!origin) return false;
+function isSameHost(origin: string, req: NextRequest): boolean {
+  let originHost: string;
   try {
-    const host = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || req.headers.get("host");
-    return new URL(origin).host === host;
+    originHost = new URL(origin).host;
   } catch {
-    return false;
+    return false; // includes Origin: null
   }
+  const forwarded = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwarded || req.headers.get("host") || req.nextUrl.host;
+  return originHost.toLowerCase() === host.toLowerCase();
+}
+
+/**
+ * CSRF protection for every proxy request (same rules as the eBudget frontend). The cookie is
+ * SameSite=Lax; requests must also come from this origin (Sec-Fetch-Site / Origin) and carry the
+ * X-Requested-With header the app's API client always sends. A custom header forces a CORS
+ * preflight, which these handlers never approve, so another site cannot send it.
+ * Returns the 403 response to send, or null when the request may go on.
+ */
+export function rejectCrossSite(req: NextRequest): NextResponse | null {
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return problem(403, "forbidden", "Cross-site requests are not allowed.");
+  const origin = req.headers.get("origin");
+  if (origin && !isSameHost(origin, req)) return problem(403, "forbidden", "Cross-site requests are not allowed.");
+  if (req.headers.get("x-requested-with") !== "XMLHttpRequest") {
+    return problem(403, "forbidden", "Missing X-Requested-With header.");
+  }
+  return null;
 }
 
 export function readToken(req: NextRequest): string | null {
@@ -87,6 +107,7 @@ export interface BackendResult {
  * callers can answer with a clean 503/504 instead of leaking connection details.
  */
 export async function callBackend(
+  req: NextRequest,
   path: string,
   init: { method: string; token?: string | null; body?: BodyInit | null; contentType?: string | null },
 ): Promise<BackendResult | { error: "unavailable" | "timeout" | "not_configured" }> {
@@ -96,6 +117,13 @@ export async function callBackend(
   const headers = new Headers({ Accept: "application/json" });
   if (init.contentType) headers.set("Content-Type", init.contentType);
   if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
+  const requestId = req.headers.get("x-request-id");
+  if (requestId && /^[A-Za-z0-9._-]{1,64}$/.test(requestId)) headers.set("X-Request-Id", requestId);
+  // Lets the backend rate-limit and audit per browser, not per proxy. Caddy replaces any value a
+  // client sends with the real address, and the app only listens on the loopback behind it. The
+  // backend only trusts X-Forwarded-For from private networks.
+  const forwardedFor = req.headers.get("x-forwarded-for");
+  if (forwardedFor) headers.set("X-Forwarded-For", forwardedFor);
 
   try {
     const res = await fetch(`${base}${path}`, {

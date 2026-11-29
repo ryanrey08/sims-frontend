@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { callBackend, clearTokenCookie, isSameOrigin, problem, readToken, relay, unreachable } from "@/lib/server/backend";
+import { callBackend, clearTokenCookie, problem, readToken, rejectCrossSite, relay, unreachable } from "@/lib/server/backend";
 
 export const dynamic = "force-dynamic";
 
@@ -19,17 +19,17 @@ async function handle(req: NextRequest, ctx: Ctx) {
     return problem(404, "not_found", "The requested resource was not found.");
   }
 
+  const blocked = rejectCrossSite(req);
+  if (blocked) return blocked;
+
   const method = req.method.toUpperCase();
   const hasBody = !["GET", "HEAD", "DELETE"].includes(method);
-  if (method !== "GET" && method !== "HEAD" && !isSameOrigin(req)) {
-    return problem(403, "forbidden", "Cross-origin request rejected.");
-  }
 
   const token = readToken(req);
   // No cookie: answer like the backend would, without a round trip.
   if (!token) return problem(401, "unauthenticated", "Authentication is required.");
 
-  const result = await callBackend(`/${path.join("/")}${req.nextUrl.search}`, {
+  const result = await callBackend(req, `/${path.join("/")}${req.nextUrl.search}`, {
     method,
     token,
     contentType: hasBody ? req.headers.get("content-type") : null,

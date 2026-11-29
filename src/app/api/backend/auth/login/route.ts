@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { callBackend, isSameOrigin, problem, relay, setTokenCookie, unreachable } from "@/lib/server/backend";
+import { callBackend, problem, rejectCrossSite, relay, setTokenCookie, unreachable } from "@/lib/server/backend";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,8 @@ interface BackendLoginResponse {
  * unchanged. Credentials are never logged.
  */
 export async function POST(req: NextRequest) {
-  if (!isSameOrigin(req)) return problem(403, "forbidden", "Cross-origin request rejected.");
+  const blocked = rejectCrossSite(req);
+  if (blocked) return blocked;
 
   let input: { email?: unknown; password?: unknown; remember?: unknown };
   try {
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     return problem(400, "bad_request", "The request is malformed.");
   }
 
-  const result = await callBackend("/auth/login", {
+  const result = await callBackend(req, "/auth/login", {
     method: "POST",
     contentType: "application/json",
     body: JSON.stringify({ email: input.email, password: input.password, device_name: DEVICE_NAME }),
