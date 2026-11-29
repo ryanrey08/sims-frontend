@@ -1,0 +1,33 @@
+# Production override, used on the server together with the base file:
+#   docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.prod.yml up -d
+# docker/deploy.sh runs exactly that with an image GitHub Actions built.
+services:
+  sims-frontend:
+    environment:
+      NODE_ENV: production
+      # Keeps Node's heap under the container limit below, so it collects
+      # garbage instead of being killed when it reaches the limit.
+      NODE_OPTIONS: --max-old-space-size=256
+    # Several apps share a 2 GB server: one busy app must not starve the others.
+    mem_limit: ${FRONTEND_MEM_LIMIT:-384m}
+    read_only: true
+    tmpfs:
+      # Next.js image-optimisation / fetch cache; the only path the server writes to.
+      - /app/.next/cache:uid=1001,gid=1001,mode=0755
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # busybox wget instead of starting a second Node process every 30s.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    stop_grace_period: 15s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

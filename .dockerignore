@@ -9,6 +9,8 @@ node_modules
 coverage
 tsconfig.tsbuildinfo
 Dockerfile
-docker-compose.yml
+docker-compose*.yml
+docker
+.github
 .dockerignore
 .claude
