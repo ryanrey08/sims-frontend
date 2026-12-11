@@ -26,7 +26,11 @@ export interface Paginated<T> {
 export interface ApiError {
   status: number | "FETCH_ERROR" | "PARSING_ERROR" | "TIMEOUT_ERROR" | "CUSTOM_ERROR";
   message: string;
-  /** Field-level validation errors, e.g. { email: ["Email is already in use"] }. */
+  /** Stable machine-readable code from the backend's problem details, e.g. "role_in_use". */
+  code?: string;
+  /** Backend request id (problem details `request_id`), useful when reporting an error. */
+  requestId?: string;
+  /** Field-level validation errors, e.g. { email: ["Email is already in use"] }. Keys are the backend's (snake_case). */
   errors?: Record<string, string[]>;
 }
 

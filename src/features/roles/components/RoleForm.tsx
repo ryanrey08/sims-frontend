@@ -13,17 +13,19 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card"
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ALL_PERMISSIONS, type Permission } from "@/constants/permissions";
+import { PERMISSIONS } from "@/constants/permissions";
+import { usePermissions } from "@/hooks/usePermission";
 import { useToast } from "@/hooks/useToast";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { optionalString, requiredString } from "@/schemas/common";
 import { useCreateRoleMutation, useGetPermissionsQuery, useUpdateRoleMutation } from "@/services/api/endpoints/rolesApi";
 import type { Role } from "@/types/models";
 
+/** StoreRoleRequest / UpdateRoleRequest: name ≤ 100 (unique), description ≤ 500, permissions from the catalog (may be empty). */
 const roleSchema = z.object({
-  name: requiredString("Role name", 40),
-  description: optionalString(200),
-  permissions: z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])).min(1, "Select at least one permission."),
+  name: requiredString("Role name", 100),
+  description: optionalString(500),
+  permissions: z.array(z.string()),
 });
 type RoleValues = z.infer<typeof roleSchema>;
 
@@ -31,6 +33,9 @@ export function RoleForm({ role }: { role?: Role }) {
   const router = useRouter();
   const toast = useToast();
   const isEdit = Boolean(role);
+  const { can } = usePermissions();
+  // Built-in roles take their permissions from code and cannot be changed (409 built_in_role).
+  const readOnly = Boolean(role?.isSystem) || !can(PERMISSIONS.rolesManage);
   const { data: definitions, isLoading } = useGetPermissionsQuery();
   const [createRole, createState] = useCreateRoleMutation();
   const [updateRole, updateState] = useUpdateRoleMutation();
@@ -64,7 +69,14 @@ export function RoleForm({ role }: { role?: Role }) {
 
   return (
     <>
-      <PageHeader title={isEdit ? `Edit ${role?.name}` : "Add role"} description="Choose exactly which modules and actions this role can use." />
+      <PageHeader
+        title={isEdit ? (readOnly ? role?.name ?? "Role" : `Edit ${role?.name}`) : "Add role"}
+        description={
+          role?.isSystem
+            ? "Built-in role: its permissions come from the system and cannot be changed."
+            : "Choose exactly which actions this role can use. You can only grant permissions you hold."
+        }
+      />
       <form onSubmit={onSubmit} noValidate className="space-y-6">
         <Card>
           <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -72,11 +84,11 @@ export function RoleForm({ role }: { role?: Role }) {
               <FormErrorBanner error={nonFieldError(isEdit ? updateState.error : createState.error)} />
               <RequiredNote />
             </div>
-            <FormField label="Role name" htmlFor="name" required error={errors.name?.message} hint={role?.isSystem ? "System role names cannot be changed." : undefined}>
-              <Input disabled={role?.isSystem} {...fieldA11y("name", errors.name?.message)} {...register("name")} />
+            <FormField label="Role name" htmlFor="name" required error={errors.name?.message} hint={role?.isSystem ? "Built-in roles cannot be edited." : undefined}>
+              <Input disabled={readOnly} {...fieldA11y("name", errors.name?.message)} {...register("name")} />
             </FormField>
             <FormField label="Description" htmlFor="description" error={errors.description?.message}>
-              <Textarea rows={1} {...fieldA11y("description", errors.description?.message)} {...register("description")} />
+              <Textarea rows={1} disabled={readOnly} {...fieldA11y("description", errors.description?.message)} {...register("description")} />
             </FormField>
           </CardContent>
         </Card>
@@ -100,6 +112,7 @@ export function RoleForm({ role }: { role?: Role }) {
                             {module}
                             <button
                               type="button"
+                              hidden={readOnly}
                               className="ml-3 text-xs font-medium text-brand-700 hover:underline"
                               onClick={() => field.onChange(allOn ? field.value.filter((key) => !keys.includes(key)) : [...new Set([...field.value, ...keys])])}
                             >
@@ -113,6 +126,7 @@ export function RoleForm({ role }: { role?: Role }) {
                                 id={`perm-${item.key}`}
                                 label={item.label}
                                 description={<code className="text-[11px]">{item.key}</code>}
+                                disabled={readOnly}
                                 checked={field.value.includes(item.key)}
                                 onChange={(event) =>
                                   field.onChange(event.target.checked ? [...field.value, item.key] : field.value.filter((key) => key !== item.key))
@@ -129,8 +143,10 @@ export function RoleForm({ role }: { role?: Role }) {
             )}
           </CardContent>
           <CardFooter>
-            <Button variant="outline" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
-            <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>{isEdit ? "Save role" : "Create role"}</Button>
+            <Button variant="outline" onClick={() => router.back()} disabled={isSubmitting}>{readOnly ? "Back" : "Cancel"}</Button>
+            {!readOnly && (
+              <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>{isEdit ? "Save role" : "Create role"}</Button>
+            )}
           </CardFooter>
         </Card>
       </form>

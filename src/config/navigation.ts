@@ -129,7 +129,7 @@ export const NAVIGATION: NavSection[] = [
         permission: P.usersView,
         children: [
           { label: "Users", href: "/users", permission: P.usersView },
-          { label: "Roles & Permissions", href: "/roles", permission: P.rolesManage },
+          { label: "Roles & Permissions", href: "/roles", permission: P.rolesView },
           { label: "Employees / Custodians", href: "/masters/employees", permission: P.propertyView },
           { label: "Suppliers", href: "/suppliers", permission: P.suppliersView },
           { label: "Purchase Orders", href: "/purchase-orders", permission: P.purchasingView },
@@ -205,9 +205,12 @@ const ROUTE_RULES: { pattern: RegExp; permission: Permission }[] = [
   { pattern: /^\/requisitions\/new/, permission: PERMISSIONS.requisitionsCreate },
   { pattern: /^\/requisitions/, permission: PERMISSIONS.requisitionsView },
   { pattern: /^\/reports/, permission: PERMISSIONS.reportsView },
-  { pattern: /^\/users\/(new|[^/]+\/edit)/, permission: PERMISSIONS.usersManage },
+  // Identity routes follow the backend's route middleware (routes/api.php).
+  { pattern: /^\/users\/new/, permission: PERMISSIONS.usersCreate },
+  { pattern: /^\/users\/[^/]+\/edit/, permission: PERMISSIONS.rolesAssign },
   { pattern: /^\/users/, permission: PERMISSIONS.usersView },
-  { pattern: /^\/roles/, permission: PERMISSIONS.rolesManage },
+  { pattern: /^\/roles\/new/, permission: PERMISSIONS.rolesManage },
+  { pattern: /^\/roles/, permission: PERMISSIONS.rolesView },
   { pattern: /^\/settings/, permission: PERMISSIONS.settingsManage },
 ];
 

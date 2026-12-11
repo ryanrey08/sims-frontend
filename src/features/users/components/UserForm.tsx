@@ -1,98 +1,127 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Copy } from "lucide-react";
+import { Can } from "@/components/common/Can";
 import { PageHeader } from "@/components/common/PageHeader";
+import { SuccessDialog } from "@/components/common/SuccessDialog";
 import { FormErrorBanner } from "@/components/forms/FormErrorBanner";
 import { FormField, FormSection, RequiredNote, fieldA11y } from "@/components/forms/FormField";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
-import { ACTIVE_STATUS_OPTIONS, DEPARTMENT_OPTIONS } from "@/constants/options";
+import { PERMISSIONS } from "@/constants/permissions";
+import { usePermissions } from "@/hooks/usePermission";
 import { useToast } from "@/hooks/useToast";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
-import { useGetRolesQuery } from "@/services/api/endpoints/rolesApi";
-import { useCreateUserMutation, useUpdateUserMutation } from "@/services/api/endpoints/usersApi";
-import type { User } from "@/types/models";
-import { createUserSchema, updateUserSchema, type UserFormValues } from "../schemas/userSchema";
+import { useCreateUserMutation, type CreatedUser } from "@/services/api/endpoints/usersApi";
+import { createUserSchema, type CreateUserValues } from "../schemas/userSchema";
+import { RolePicker } from "./RolePicker";
 
-export function UserForm({ user }: { user?: User }) {
+/**
+ * Add user: POST /users. The backend generates a temporary password and
+ * returns it exactly once, so it is shown here for the admin to hand over.
+ */
+export function UserForm() {
   const router = useRouter();
   const toast = useToast();
-  const isEdit = Boolean(user);
-  const { data: roles } = useGetRolesQuery();
+  const { can } = usePermissions();
   const [createUser, createState] = useCreateUserMutation();
-  const [updateUser, updateState] = useUpdateUserMutation();
+  const [created, setCreated] = useState<CreatedUser | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting, isDirty },
-  } = useForm<UserFormValues>({
-    resolver: zodResolver(isEdit ? updateUserSchema : createUserSchema),
-    defaultValues: user
-      ? { name: user.name, email: user.email, roleId: user.roleId, department: user.department, status: user.status, password: "" }
-      : { name: "", email: "", roleId: "", department: "", status: "active", password: "" },
+    formState: { errors, isSubmitting },
+  } = useForm<CreateUserValues>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: { name: "", email: "", roleIds: [] },
   });
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      const saved = user
-        ? await updateUser({ id: user.id, body: { name: values.name, email: values.email, roleId: values.roleId, department: values.department, status: values.status } }).unwrap()
-        : await createUser(values).unwrap();
-      toast.success(isEdit ? "User updated" : "User created", saved.name);
-      router.push(`/users/${saved.id}`);
+      // Assigning roles needs roles.assign on top of users.create.
+      const roleIds = can(PERMISSIONS.rolesAssign) ? values.roleIds : [];
+      setCreated(await createUser({ ...values, roleIds }).unwrap());
     } catch (error) {
-      if (!applyServerErrors(error, setError)) toast.error("Could not save user", error);
+      if (!applyServerErrors(error, setError, { role_ids: "roleIds" })) toast.error("Could not create user", error);
     }
   });
 
-  const err = (name: keyof UserFormValues) => errors[name]?.message;
-  const field = (name: keyof UserFormValues) => ({ ...fieldA11y(name, err(name)), ...register(name) });
+  const err = (name: keyof CreateUserValues) => errors[name]?.message;
+
+  const copyPassword = async () => {
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(created.temporaryPassword);
+      toast.success("Temporary password copied");
+    } catch {
+      toast.error("Could not copy", "Select the password and copy it manually.");
+    }
+  };
 
   return (
     <>
-      <PageHeader title={isEdit ? `Edit ${user?.name}` : "Add user"} description="Grant someone access to SIMS and choose what they can do." />
+      <PageHeader title="Add user" description="Grant someone access to SIMS. A temporary password is generated for them." />
       <Card>
         <form onSubmit={onSubmit} noValidate>
           <CardContent>
-            <FormErrorBanner error={nonFieldError(isEdit ? updateState.error : createState.error)} />
+            <FormErrorBanner error={nonFieldError(createState.error)} />
             <RequiredNote />
             <div className="mt-4">
               <FormSection title="Account">
                 <FormField label="Full name" htmlFor="name" required error={err("name")}>
-                  <Input autoComplete="off" {...field("name")} />
+                  <Input autoComplete="off" {...fieldA11y("name", err("name"))} {...register("name")} />
                 </FormField>
                 <FormField label="Email" htmlFor="email" required error={err("email")}>
-                  <Input type="email" autoComplete="off" {...field("email")} />
+                  <Input type="email" autoComplete="off" {...fieldA11y("email", err("email"))} {...register("email")} />
                 </FormField>
-                {!isEdit && (
-                  <FormField label="Temporary password" htmlFor="password" required error={err("password")} hint="The user can change this after signing in.">
-                    <Input type="password" autoComplete="new-password" {...field("password")} />
+              </FormSection>
+              <Can permission={PERMISSIONS.rolesAssign}>
+                <FormSection title="Roles" description="Roles control which modules and actions are available. You can only assign roles whose permissions you hold.">
+                  <FormField label="Roles" htmlFor="roleIds" error={err("roleIds")}>
+                    <Controller
+                      control={control}
+                      name="roleIds"
+                      render={({ field }) => <RolePicker value={field.value} onChange={field.onChange} />}
+                    />
                   </FormField>
-                )}
-              </FormSection>
-              <FormSection title="Access" description="The role controls which modules and actions are available.">
-                <FormField label="Role" htmlFor="roleId" required error={err("roleId")}>
-                  <Select placeholder="Select a role" options={(roles?.data ?? []).map((role) => ({ label: role.name, value: role.id }))} {...field("roleId")} />
-                </FormField>
-                <FormField label="Department" htmlFor="department" required error={err("department")}>
-                  <Select placeholder="Select a department" options={DEPARTMENT_OPTIONS} {...field("department")} />
-                </FormField>
-                <FormField label="Status" htmlFor="status" required error={err("status")}>
-                  <Select options={ACTIVE_STATUS_OPTIONS} {...field("status")} />
-                </FormField>
-              </FormSection>
+                </FormSection>
+              </Can>
             </div>
           </CardContent>
           <CardFooter>
             <Button variant="outline" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
-            <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>{isEdit ? "Save changes" : "Create user"}</Button>
+            <Button type="submit" loading={isSubmitting}>Create user</Button>
           </CardFooter>
         </form>
       </Card>
+      <SuccessDialog
+        open={Boolean(created)}
+        title="User created"
+        message="Share this temporary password with the user. It is shown only once."
+        details={
+          created
+            ? [
+                { label: "Name", value: created.user.name },
+                { label: "Email", value: created.user.email },
+                { label: "Roles", value: created.user.roleName },
+                { label: "Password", value: <code className="select-all break-all font-mono">{created.temporaryPassword}</code> },
+              ]
+            : undefined
+        }
+        actions={
+          <>
+            <Button variant="outline" leftIcon={<Copy className="h-4 w-4" />} onClick={copyPassword}>Copy password</Button>
+            <Button onClick={() => created && router.push(`/users/${created.user.id}`)}>View user</Button>
+          </>
+        }
+        onClose={() => created && router.push(`/users/${created.user.id}`)}
+      />
     </>
   );
 }

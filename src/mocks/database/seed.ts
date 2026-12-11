@@ -10,17 +10,15 @@ import type {
   PurchaseOrderStatus,
   Requisition,
   RequisitionStatus,
-  Role,
   StockLevel,
   StockMovement,
   Supplier,
-  User,
   Warehouse,
 } from "@/types/models";
 import { CATEGORY_FIXTURES, CATEGORY_SUPPLIER, PEOPLE, PRODUCT_FIXTURES, SUPPLIER_FIXTURES, WAREHOUSE_FIXTURES } from "./fixtures";
 import { createRandom } from "./random";
 import { seedMastersAndDocuments } from "./seedRecords";
-import type { MockDatabase } from "./types";
+import type { MockDatabase, MockRole, MockUser } from "./types";
 
 /** Demo accounts available in mock mode. All share this demo password. */
 export const DEMO_PASSWORD = "Password@123";
@@ -48,7 +46,7 @@ function rolePermissions(): Record<string, { description: string; permissions: P
       permissions: [
         P.dashboardView, P.productsView, P.productsManage, P.suppliersView, P.suppliersManage, P.warehousesView,
         P.warehousesManage, P.inventoryView, P.inventoryAdjust, P.purchasingView, P.purchasingManage, P.purchasingApprove,
-        P.requisitionsView, P.requisitionsCreate, P.requisitionsApprove, P.reportsView, P.usersView,
+        P.requisitionsView, P.requisitionsCreate, P.requisitionsApprove, P.reportsView, P.usersView, P.rolesView,
         P.inventoryApprove, P.propertyView, P.propertyManage, P.propertyApprove, P.monitoringView,
       ],
     },
@@ -72,17 +70,18 @@ export function createSeedDatabase(): MockDatabase {
   const created = daysAgo(120).toISOString();
 
   // Roles and users -----------------------------------------------------------
-  const roles: Role[] = Object.entries(rolePermissions()).map(([name, value], index) => ({
+  // Like the backend, only the super admin role is built in; the others are custom roles.
+  const roles: MockRole[] = Object.entries(rolePermissions()).map(([name, value], index) => ({
     id: `role-${index + 1}`,
+    key: index === 0 ? "super_admin" : null,
     name,
     description: value.description,
     permissions: value.permissions,
-    isSystem: true,
     createdAt: created,
     updatedAt: created,
   }));
   const roleId = (name: string) => roles.find((role) => role.name === name)!.id;
-  const users: User[] = [
+  const users: MockUser[] = [
     { name: "Andrea Villanueva", email: "admin@sims.local", role: "Administrator", department: "IT" },
     { name: "Roberto Aquino", email: "manager@sims.local", role: "Inventory Manager", department: "Logistics" },
     { name: "Liza Mercado", email: "purchasing@sims.local", role: "Purchasing Officer", department: "Finance" },
@@ -94,9 +93,8 @@ export function createSeedDatabase(): MockDatabase {
     id: `user-${index + 1}`,
     name: user.name,
     email: user.email,
-    roleId: roleId(user.role),
-    department: user.department,
-    status: index === 6 ? "inactive" : "active",
+    roleIds: [roleId(user.role)],
+    isActive: index !== 6,
     lastLoginAt: index === 6 ? null : daysAgo(index % 3, 8 + index).toISOString(),
     createdAt: created,
     updatedAt: created,

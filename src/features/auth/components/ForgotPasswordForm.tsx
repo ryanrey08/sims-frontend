@@ -11,6 +11,7 @@ import { FormField, fieldA11y } from "@/components/forms/FormField";
 import { apiConfig } from "@/services/api/apiConfig";
 import { useForgotPasswordMutation } from "@/services/api/endpoints/authApi";
 import { forgotPasswordSchema, type ForgotPasswordValues } from "../schemas/authSchemas";
+import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
 
 export function ForgotPasswordForm() {
   const [requestReset, { isLoading, isSuccess, data, error }] = useForgotPasswordMutation();
@@ -24,6 +25,8 @@ export function ForgotPasswordForm() {
   const onSubmit = handleSubmit(async (values) => {
     await requestReset(values).unwrap().catch(() => undefined);
   });
+
+  if (apiConfig.mode === "real") return <PasswordResetUnavailable />;
 
   return (
     <div>

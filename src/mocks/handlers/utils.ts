@@ -1,12 +1,15 @@
 import type { Permission } from "@/constants/permissions";
 import type { Paginated, SortOrder } from "@/types/api";
 import { getDb } from "../database/db";
+import { permissionsOf } from "./backendShapes";
 
 export class MockHttpError extends Error {
   constructor(
     public status: number,
     message: string,
     public errors?: Record<string, string[]>,
+    /** Backend problem-details `code`, e.g. "role_in_use". */
+    public code?: string,
   ) {
     super(message);
   }
@@ -76,11 +79,9 @@ export function assertUnique<T extends { id: string }>(
 
 /** 403 unless the requesting user's role grants the permission. */
 export function requirePermission(request: MockRequest, permission: Permission) {
-  const db = getDb();
-  const user = db.users.find((item) => item.id === request.userId);
-  const role = db.roles.find((item) => item.id === user?.roleId);
-  if (!role?.permissions.includes(permission)) {
-    throw new MockHttpError(403, "You do not have permission to perform this action.");
+  const user = getDb().users.find((item) => item.id === request.userId);
+  if (!user || !permissionsOf(user).includes(permission)) {
+    throw new MockHttpError(403, "This action is unauthorized.");
   }
 }
 

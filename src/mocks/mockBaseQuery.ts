@@ -59,7 +59,7 @@ export const mockBaseQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> =
     return { data: data === undefined ? null : structuredClone(data) };
   } catch (error) {
     if (error instanceof MockHttpError) {
-      return { error: { status: error.status, message: error.message, errors: error.errors } };
+      return { error: { status: error.status, message: error.message, errors: error.errors, code: error.code } };
     }
     console.error("[mock api]", error);
     return { error: { status: 500, message: "Mock API: unexpected error." } };

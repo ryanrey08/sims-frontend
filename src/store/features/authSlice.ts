@@ -7,30 +7,48 @@ export type AuthStatus = "unknown" | "authenticated" | "unauthenticated";
 export interface AuthState {
   user: AuthUser | null;
   token: string | null;
+  /** ISO time the backend token expires (login `expires_at`). Null when unknown. */
+  expiresAt: string | null;
   status: AuthStatus;
   /** Set when the API reports an expired or invalid session. */
   sessionExpired: boolean;
 }
 
-const initialState: AuthState = { user: null, token: null, status: "unknown", sessionExpired: false };
+const initialState: AuthState = { user: null, token: null, expiresAt: null, status: "unknown", sessionExpired: false };
+
+/** Persisted session. `expiresAt` is optional so sessions saved by older builds still load. */
+export interface StoredSession {
+  user: AuthUser;
+  token: string;
+  expiresAt?: string | null;
+}
+
+export function isSessionExpired(expiresAt: string | null | undefined, now = Date.now()) {
+  return Boolean(expiresAt && Date.parse(expiresAt) <= now);
+}
 
 const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
     /** Restores a persisted session on the client after hydration. */
-    sessionRestored(state, action: PayloadAction<{ user: AuthUser; token: string } | null>) {
-      if (action.payload) {
-        state.user = action.payload.user;
-        state.token = action.payload.token;
+    sessionRestored(state, action: PayloadAction<StoredSession | null>) {
+      const session = action.payload;
+      // A session saved by an older build has a user without `roles`: sign in again.
+      if (session && Array.isArray(session.user?.roles) && !isSessionExpired(session.expiresAt)) {
+        state.user = session.user;
+        state.token = session.token;
+        state.expiresAt = session.expiresAt ?? null;
         state.status = "authenticated";
       } else {
         state.status = "unauthenticated";
+        state.sessionExpired = Boolean(session && isSessionExpired(session.expiresAt));
       }
     },
-    credentialsSet(state, action: PayloadAction<{ user: AuthUser; token: string }>) {
+    credentialsSet(state, action: PayloadAction<{ user: AuthUser; token: string; expiresAt: string | null }>) {
       state.user = action.payload.user;
       state.token = action.payload.token;
+      state.expiresAt = action.payload.expiresAt;
       state.status = "authenticated";
       state.sessionExpired = false;
     },
@@ -40,11 +58,13 @@ const authSlice = createSlice({
     loggedOut(state) {
       state.user = null;
       state.token = null;
+      state.expiresAt = null;
       state.status = "unauthenticated";
     },
     sessionExpired(state) {
       state.user = null;
       state.token = null;
+      state.expiresAt = null;
       state.status = "unauthenticated";
       state.sessionExpired = true;
     },

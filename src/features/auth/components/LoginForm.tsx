@@ -13,6 +13,7 @@ import { FormField, fieldA11y } from "@/components/forms/FormField";
 import { apiConfig } from "@/services/api/apiConfig";
 import { useLoginMutation } from "@/services/api/endpoints/authApi";
 import { useAppSelector } from "@/lib/redux/hooks";
+import { isApiError } from "@/lib/utils/errors";
 import { selectAuth } from "@/store/features/authSlice";
 import { loginSchema, type LoginValues } from "../schemas/authSchemas";
 
@@ -24,6 +25,19 @@ const DEMO_ACCOUNTS = [
   { label: "Requester", email: "requester@sims.local" },
 ];
 const DEMO_PASSWORD = "Password@123";
+
+/**
+ * The backend answers a wrong email/password or an inactive account with one
+ * 422 `errors.email` message (no account enumeration). Show that message.
+ */
+function loginError(error: unknown) {
+  if (!error) return null;
+  if (isApiError(error) && error.status === 422) {
+    const message = error.errors?.email?.[0] ?? error.errors?.password?.[0];
+    if (message) return { ...error, message };
+  }
+  return error;
+}
 
 export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -52,7 +66,7 @@ export function LoginForm() {
             Your session has ended. Please sign in again.
           </div>
         )}
-        <FormErrorBanner error={error} />
+        <FormErrorBanner error={loginError(error)} />
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <FormField label="Email address" htmlFor="email" required error={errors.email?.message}>
             <Input type="email" autoComplete="email" placeholder="you@company.com" {...fieldA11y("email", errors.email?.message)} {...register("email")} />

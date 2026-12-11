@@ -21,9 +21,15 @@ export const PERMISSIONS = {
   propertyApprove: "property.approve",
   reportsView: "reports.view",
   monitoringView: "monitoring.view",
+  // Identity and access: these keys are the backend's SIMS catalog
+  // (GET /api/v1/sims/permissions), so they must match it exactly.
   usersView: "users.view",
-  usersManage: "users.manage",
+  usersCreate: "users.create",
+  usersDeactivate: "users.deactivate",
+  rolesView: "roles.view",
   rolesManage: "roles.manage",
+  rolesAssign: "roles.assign",
+  reportsShare: "reports.share",
   settingsManage: "settings.manage",
 } as const;
 
@@ -54,7 +60,31 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "reports.view": "View and export reports",
   "monitoring.view": "View monitoring and audit trail",
   "users.view": "View users",
-  "users.manage": "Create, edit and deactivate users",
-  "roles.manage": "Manage roles and permissions",
+  "users.create": "Create users",
+  "users.deactivate": "Deactivate and reactivate users",
+  "roles.view": "View roles and the permission catalog",
+  "roles.manage": "Create, edit and delete roles",
+  "roles.assign": "Assign and remove roles on users",
+  "reports.share": "Share this system's report datasets with other systems",
   "settings.manage": "Manage system settings",
 };
+
+/**
+ * Permission keys the backend knows for SIMS. Everything else in PERMISSIONS
+ * guards a module that has no backend endpoint yet (mock mode only).
+ */
+export const BACKEND_PERMISSIONS: Permission[] = [
+  PERMISSIONS.usersView,
+  PERMISSIONS.usersCreate,
+  PERMISSIONS.usersDeactivate,
+  PERMISSIONS.rolesView,
+  PERMISSIONS.rolesManage,
+  PERMISSIONS.rolesAssign,
+  PERMISSIONS.reportsView,
+  PERMISSIONS.reportsShare,
+];
+
+/** Human label for any permission key, including keys the frontend does not know yet. */
+export function permissionLabel(key: string): string {
+  return (PERMISSION_LABELS as Record<string, string>)[key] ?? key;
+}

@@ -5,15 +5,36 @@ import type {
   Product,
   PurchaseOrder,
   Requisition,
-  Role,
   StockLevel,
   StockMovement,
   Supplier,
   SystemSettings,
-  User,
   Warehouse,
 } from "@/types/models";
 import type { MasterRecord, TransactionDocument } from "@/types/records";
+
+/** Mock user row, shaped like the backend's users table (multi-role, is_active, no department). */
+export interface MockUser {
+  id: string;
+  name: string;
+  email: string;
+  roleIds: string[];
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Mock role row, shaped like the backend's roles table. `key` marks built-in roles. */
+export interface MockRole {
+  id: string;
+  key: "super_admin" | "admin" | null;
+  name: string;
+  description: string | null;
+  permissions: string[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** Shape of the in-browser mock database. Records are stored without derived fields. */
 export interface MockDatabase {
@@ -29,8 +50,8 @@ export interface MockDatabase {
   masters: Record<string, MasterRecord[]>;
   /** Transaction documents of every DOCUMENTS type. */
   documents: TransactionDocument[];
-  users: User[];
-  roles: Role[];
+  users: MockUser[];
+  roles: MockRole[];
   settings: SystemSettings;
   notifications: AppNotification[];
   activities: ActivityLog[];

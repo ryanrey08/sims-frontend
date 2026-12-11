@@ -1,186 +1,272 @@
-import { ALL_PERMISSIONS, PERMISSION_LABELS, PERMISSIONS } from "@/constants/permissions";
-import type { PermissionDefinition, Role, SystemSettings, User } from "@/types/models";
+import { ALL_PERMISSIONS, PERMISSION_LABELS, PERMISSIONS, type Permission } from "@/constants/permissions";
+import type { SystemSettings } from "@/types/models";
 import { getDb, newId, nowISO, persistDb, resetDb } from "../database/db";
-import { DEMO_PASSWORD } from "../database/seed";
+import type { MockRole, MockUser } from "../database/types";
 import { logActivityEntry } from "./activity";
-import { enrichRole, enrichUser } from "./relations";
-import {
-  applyFilters,
-  assertUnique,
-  bodyOf,
-  conflict,
-  listResponse,
-  matchesSearch,
-  MockHttpError,
-  notFound,
-  requireFields,
-  requirePermission,
-  validationFailed,
-  type MockRoute,
-} from "./utils";
+import { isSuperAdmin, laravelPage, permissionsOf, toApiRole, toApiUser } from "./backendShapes";
+import { bodyOf, MockHttpError, notFound, requireFields, requirePermission, validationFailed, type MockRequest, type MockRoute } from "./utils";
 
-function findUser(id: string) {
+/**
+ * Users, roles and the permission catalog mirror SystemUserController and
+ * SystemRoleController (backend-api), including their wire shapes, status
+ * codes and access rules. Settings and notifications are mock-only.
+ */
+
+function findUser(id: string): MockUser {
   return getDb().users.find((item) => item.id === id) ?? notFound("User");
 }
-function findRole(id: string) {
+function findRole(id: string): MockRole {
   return getDb().roles.find((item) => item.id === id) ?? notFound("Role");
 }
+function actorOf(request: MockRequest): MockUser {
+  return findUser(request.userId ?? "");
+}
+function domainError(status: number, code: string, message: string): never {
+  throw new MockHttpError(status, message, undefined, code);
+}
 
-export const PERMISSION_DEFINITIONS: PermissionDefinition[] = ALL_PERMISSIONS.map((key) => ({
-  key,
-  module: key.split(".")[0].replace(/^\w/, (char) => char.toUpperCase()),
-  label: PERMISSION_LABELS[key],
-}));
+/** AccessControl::assertHoldsAll: nobody can grant a permission they do not hold. */
+function assertHoldsAll(actor: MockUser, permissions: string[]) {
+  if (isSuperAdmin(actor)) return;
+  const held = permissionsOf(actor);
+  if (permissions.some((key) => !held.includes(key))) {
+    domainError(403, "insufficient_privileges", "You cannot grant or change permissions you do not hold.");
+  }
+}
+
+function assertCanControlRole(actor: MockUser, role: MockRole) {
+  if (role.key === "super_admin" && !isSuperAdmin(actor)) domainError(403, "super_admin_only", "Only a super admin can do this.");
+  assertHoldsAll(actor, role.key ? [...ALL_PERMISSIONS] : role.permissions);
+}
+
+function assertAnotherSuperAdminRemains(leaving: MockUser) {
+  const others = getDb().users.filter((user) => user.id !== leaving.id && user.isActive && isSuperAdmin(user));
+  if (!others.length) domainError(409, "last_super_admin", "A system must keep at least one active super admin.");
+}
+
+function validRoleIds(body: { role_ids?: unknown }, required: boolean): string[] {
+  if (body.role_ids === undefined) {
+    if (required) validationFailed({ role_ids: ["The role ids field must be present."] });
+    return [];
+  }
+  if (!Array.isArray(body.role_ids)) validationFailed({ role_ids: ["The role ids field must be an array."] });
+  const ids = body.role_ids as string[];
+  const roles = getDb().roles;
+  ids.forEach((id, index) => {
+    if (!roles.some((role) => role.id === id)) validationFailed({ [`role_ids.${index}`]: ["The selected role is invalid."] });
+  });
+  return [...new Set(ids)];
+}
+
+function validPermissions(value: unknown): string[] {
+  if (!Array.isArray(value)) validationFailed({ permissions: ["The permissions field must be an array."] });
+  const keys = value as string[];
+  keys.forEach((key, index) => {
+    if (!ALL_PERMISSIONS.includes(key as Permission)) validationFailed({ [`permissions.${index}`]: ["The selected permission is invalid."] });
+  });
+  return [...new Set(keys)];
+}
+
+function assertRoleName(name: unknown, excludeId?: string) {
+  if (typeof name !== "string" || !name.trim()) validationFailed({ name: ["The name field is required."] });
+  if (name.length > 100) validationFailed({ name: ["The name field must not be greater than 100 characters."] });
+  const clash = getDb().roles.some((role) => role.id !== excludeId && role.name.toLowerCase() === name.trim().toLowerCase());
+  if (clash) validationFailed({ name: ["The name has already been taken."] });
+}
+
+/** Temporary password like Str::password(20). */
+function temporaryPassword() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
+  const bytes = crypto.getRandomValues(new Uint8Array(20));
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
+export const PERMISSION_CATALOG = ALL_PERMISSIONS.map((key) => ({ key, description: PERMISSION_LABELS[key] }));
 
 export const adminRoutes: MockRoute[] = [
   // Users ------------------------------------------------------------------
   {
     method: "GET",
     pattern: "/users",
-    handler: ({ query }) => {
-      const items = applyFilters(getDb().users, query, ["status", "roleId", "department"])
-        .map(enrichUser)
-        .filter((user) => matchesSearch(query.search, [user.name, user.email, user.roleName]));
-      return listResponse(items, { sortBy: "name", ...query });
+    handler: (request) => {
+      requirePermission(request, PERMISSIONS.usersView);
+      const users = [...getDb().users].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      return laravelPage(users.map(toApiUser), request.query);
     },
   },
-  { method: "GET", pattern: "/users/:id", handler: ({ params }) => enrichUser(findUser(params.id)) },
+  {
+    method: "GET",
+    pattern: "/users/:id",
+    handler: (request) => {
+      requirePermission(request, PERMISSIONS.usersView);
+      return { data: toApiUser(findUser(request.params.id)) };
+    },
+  },
   {
     method: "POST",
     pattern: "/users",
     handler: (request) => {
-      requirePermission(request, PERMISSIONS.usersManage);
-      const body = bodyOf<Partial<User> & { password?: string }>(request);
-      requireFields(body as Record<string, unknown>, ["name", "email", "roleId", "department"]);
+      requirePermission(request, PERMISSIONS.usersCreate);
+      const body = bodyOf<{ name?: string; email?: string; role_ids?: unknown }>(request);
+      requireFields(body as Record<string, unknown>, ["name", "email"]);
+      const email = body.email!.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) validationFailed({ email: ["The email field must be a valid email address."] });
       const db = getDb();
-      assertUnique(db.users, "email", body.email, undefined, "This email is already used by another account.");
-      if (!db.roles.some((role) => role.id === body.roleId)) validationFailed({ roleId: ["Select a valid role."] });
+      if (db.users.some((user) => user.email.toLowerCase() === email)) validationFailed({ email: ["The email has already been taken."] });
+      const roleIds = validRoleIds(body, false);
+      const actor = actorOf(request);
+      if (roleIds.length) {
+        if (!permissionsOf(actor).includes(PERMISSIONS.rolesAssign)) {
+          domainError(403, "insufficient_privileges", "You cannot grant or change permissions you do not hold.");
+        }
+        roleIds.forEach((id) => assertCanControlRole(actor, findRole(id)));
+      }
       const timestamp = nowISO();
-      const user: User = {
+      const user: MockUser = {
         id: newId("user"),
-        name: body.name!,
-        email: body.email!,
-        roleId: body.roleId!,
-        department: body.department!,
-        status: body.status ?? "active",
+        name: body.name!.trim(),
+        email,
+        roleIds,
+        isActive: true,
         lastLoginAt: null,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
-      db.users.unshift(user);
-      db.credentials[user.email] = body.password || DEMO_PASSWORD;
+      const password = temporaryPassword();
+      db.users.push(user);
+      db.credentials[user.email] = password;
       logActivityEntry(request, "created user account for", user.name, "Users");
       persistDb();
-      return enrichUser(user);
+      return { data: toApiUser(user), temporary_password: password };
     },
   },
   {
     method: "PUT",
-    pattern: "/users/:id",
+    pattern: "/users/:id/roles",
     handler: (request) => {
-      requirePermission(request, PERMISSIONS.usersManage);
-      const db = getDb();
-      const user = findUser(request.params.id);
-      const body = bodyOf<Partial<User>>(request);
-      requireFields({ ...user, ...body } as unknown as Record<string, unknown>, ["name", "email", "roleId"]);
-      assertUnique(db.users, "email", body.email ?? user.email, user.id, "This email is already used by another account.");
-      if (body.email && body.email !== user.email) {
-        db.credentials[body.email] = db.credentials[user.email];
-        delete db.credentials[user.email];
+      requirePermission(request, PERMISSIONS.rolesAssign);
+      const actor = actorOf(request);
+      const target = findUser(request.params.id);
+      const wanted = validRoleIds(bodyOf<{ role_ids?: unknown }>(request), true);
+      const current = target.roleIds;
+      const changed = [...wanted.filter((id) => !current.includes(id)), ...current.filter((id) => !wanted.includes(id))];
+      if (changed.length) {
+        changed.forEach((id) => assertCanControlRole(actor, findRole(id)));
+        const losesSuperAdmin = current.filter((id) => !wanted.includes(id)).some((id) => findRole(id).key === "super_admin");
+        if (losesSuperAdmin) assertAnotherSuperAdminRemains(target);
+        target.roleIds = wanted;
+        target.updatedAt = nowISO();
+        logActivityEntry(request, "changed roles of", target.name, "Users");
+        persistDb();
       }
-      Object.assign(user, body, { id: user.id, updatedAt: nowISO() });
-      logActivityEntry(request, "updated user account for", user.name, "Users");
-      persistDb();
-      return enrichUser(user);
+      return { data: toApiUser(target) };
     },
   },
-  {
-    method: "PATCH",
-    pattern: "/users/:id/status",
+  ...(["activate", "deactivate"] as const).map<MockRoute>((action) => ({
+    method: "POST",
+    pattern: `/users/:id/${action}`,
     handler: (request) => {
-      requirePermission(request, PERMISSIONS.usersManage);
-      const user = findUser(request.params.id);
-      if (user.id === request.userId) conflict("You cannot deactivate your own account.");
-      user.status = bodyOf<{ status: User["status"] }>(request).status;
-      user.updatedAt = nowISO();
-      logActivityEntry(request, `set account ${user.status} for`, user.name, "Users");
-      persistDb();
-      return enrichUser(user);
+      requirePermission(request, PERMISSIONS.usersDeactivate);
+      const actor = actorOf(request);
+      const target = findUser(request.params.id);
+      if (target.id === actor.id) domainError(409, "self_action", "You cannot do this to your own account.");
+      const active = action === "activate";
+      if (!active && isSuperAdmin(target)) assertAnotherSuperAdminRemains(target);
+      if (target.isActive !== active) {
+        target.isActive = active;
+        target.updatedAt = nowISO();
+        if (!active) {
+          // Deactivating revokes every token of the user.
+          const db = getDb();
+          Object.entries(db.sessions).forEach(([token, userId]) => {
+            if (userId === target.id) delete db.sessions[token];
+          });
+        }
+        logActivityEntry(request, `${action}d account of`, target.name, "Users");
+        persistDb();
+      }
+      return { data: toApiUser(target) };
     },
-  },
-  {
-    method: "DELETE",
-    pattern: "/users/:id",
-    handler: (request) => {
-      requirePermission(request, PERMISSIONS.usersManage);
-      const db = getDb();
-      const user = findUser(request.params.id);
-      if (user.id === request.userId) conflict("You cannot delete your own account.");
-      db.users = db.users.filter((item) => item.id !== user.id);
-      delete db.credentials[user.email];
-      logActivityEntry(request, "deleted user account for", user.name, "Users");
-      persistDb();
-      return { message: "User deleted." };
-    },
-  },
+  })),
 
   // Roles and permissions ------------------------------------------------------
-  { method: "GET", pattern: "/permissions", handler: () => PERMISSION_DEFINITIONS },
+  {
+    method: "GET",
+    pattern: "/permissions",
+    handler: (request) => {
+      requirePermission(request, PERMISSIONS.rolesView);
+      return { data: PERMISSION_CATALOG };
+    },
+  },
   {
     method: "GET",
     pattern: "/roles",
-    handler: ({ query }) => {
-      const items = getDb()
-        .roles.map(enrichRole)
-        .filter((role) => matchesSearch(query.search, [role.name, role.description]));
-      return listResponse(items, { sortBy: "name", pageSize: "100", ...query });
+    handler: (request) => {
+      requirePermission(request, PERMISSIONS.rolesView);
+      const roles = [...getDb().roles].sort(
+        (a, b) => Number(a.key === null) - Number(b.key === null) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+      );
+      return laravelPage(roles.map(toApiRole), request.query);
     },
   },
-  { method: "GET", pattern: "/roles/:id", handler: ({ params }) => enrichRole(findRole(params.id)) },
+  {
+    method: "GET",
+    pattern: "/roles/:id",
+    handler: (request) => {
+      requirePermission(request, PERMISSIONS.rolesView);
+      return { data: toApiRole(findRole(request.params.id)) };
+    },
+  },
   {
     method: "POST",
     pattern: "/roles",
     handler: (request) => {
       requirePermission(request, PERMISSIONS.rolesManage);
-      const body = bodyOf<Partial<Role>>(request);
-      requireFields(body as Record<string, unknown>, ["name"]);
-      assertUnique(getDb().roles, "name", body.name, undefined, "A role with this name already exists.");
+      const body = bodyOf<{ name?: string; description?: string | null; permissions?: unknown }>(request);
+      assertRoleName(body.name);
+      if (body.permissions === undefined) validationFailed({ permissions: ["The permissions field must be present."] });
+      const permissions = validPermissions(body.permissions);
+      if ((body.description ?? "").length > 500) validationFailed({ description: ["The description field must not be greater than 500 characters."] });
+      assertHoldsAll(actorOf(request), permissions);
       const timestamp = nowISO();
-      const role: Role = {
+      const role: MockRole = {
         id: newId("role"),
-        name: body.name!,
-        description: body.description ?? "",
-        permissions: (body.permissions ?? []).filter((key) => ALL_PERMISSIONS.includes(key)),
-        isSystem: false,
+        key: null,
+        name: body.name!.trim(),
+        description: body.description || null,
+        permissions,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
       getDb().roles.push(role);
       logActivityEntry(request, "created role", role.name, "Roles");
       persistDb();
-      return enrichRole(role);
+      return { data: toApiRole(role) };
     },
   },
   {
-    method: "PUT",
+    method: "PATCH",
     pattern: "/roles/:id",
     handler: (request) => {
       requirePermission(request, PERMISSIONS.rolesManage);
       const role = findRole(request.params.id);
-      const body = bodyOf<Partial<Role>>(request);
-      if (body.name) assertUnique(getDb().roles, "name", body.name, role.id, "A role with this name already exists.");
-      if (role.name === "Administrator" && body.permissions && body.permissions.length !== ALL_PERMISSIONS.length) {
-        throw new MockHttpError(409, "The Administrator role must keep every permission.");
-      }
+      if (role.key) domainError(409, "built_in_role", "Built-in roles cannot be edited or deleted.");
+      const actor = actorOf(request);
+      assertCanControlRole(actor, role);
+      const body = bodyOf<{ name?: string; description?: string | null; permissions?: unknown }>(request);
+      if (body.name !== undefined) assertRoleName(body.name, role.id);
+      if ((body.description ?? "").length > 500) validationFailed({ description: ["The description field must not be greater than 500 characters."] });
+      const permissions = body.permissions === undefined ? undefined : validPermissions(body.permissions);
+      if (permissions) assertHoldsAll(actor, permissions);
       Object.assign(role, {
-        name: role.isSystem ? role.name : (body.name ?? role.name),
-        description: body.description ?? role.description,
-        permissions: (body.permissions ?? role.permissions).filter((key) => ALL_PERMISSIONS.includes(key)),
+        name: body.name?.trim() ?? role.name,
+        description: body.description === undefined ? role.description : body.description || null,
+        permissions: permissions ?? role.permissions,
         updatedAt: nowISO(),
       });
-      logActivityEntry(request, "updated role permissions for", role.name, "Roles");
+      logActivityEntry(request, "updated role", role.name, "Roles");
       persistDb();
-      return enrichRole(role);
+      return { data: toApiRole(role) };
     },
   },
   {
@@ -190,12 +276,15 @@ export const adminRoutes: MockRoute[] = [
       requirePermission(request, PERMISSIONS.rolesManage);
       const db = getDb();
       const role = findRole(request.params.id);
-      if (role.isSystem) conflict("System roles cannot be deleted.");
-      if (db.users.some((user) => user.roleId === role.id)) conflict("Reassign the users in this role before deleting it.");
+      if (role.key) domainError(409, "built_in_role", "Built-in roles cannot be edited or deleted.");
+      assertCanControlRole(actorOf(request), role);
+      if (db.users.some((user) => user.roleIds.includes(role.id))) {
+        domainError(409, "role_in_use", "This role is still assigned to users. Remove it from them first.");
+      }
       db.roles = db.roles.filter((item) => item.id !== role.id);
       logActivityEntry(request, "deleted role", role.name, "Roles");
       persistDb();
-      return { message: "Role deleted." };
+      return null;
     },
   },
 

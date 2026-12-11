@@ -13,19 +13,16 @@ import { Input, Textarea } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { DEPARTMENT_OPTIONS, PRIORITY_OPTIONS } from "@/constants/options";
 import { useToast } from "@/hooks/useToast";
-import { useAppSelector } from "@/lib/redux/hooks";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { todayISO } from "@/lib/utils/format";
 import { useGetProductsQuery } from "@/services/api/endpoints/productsApi";
 import { useCreateRequisitionMutation } from "@/services/api/endpoints/requisitionsApi";
 import { useGetWarehousesQuery } from "@/services/api/endpoints/warehousesApi";
-import { selectCurrentUser } from "@/store/features/authSlice";
 import { requisitionSchema, type RequisitionFormValues } from "../schemas/requisitionSchema";
 
 export function RequisitionForm() {
   const router = useRouter();
   const toast = useToast();
-  const user = useAppSelector(selectCurrentUser);
   const [createRequisition, { error: mutationError }] = useCreateRequisitionMutation();
   const { data: warehouses } = useGetWarehousesQuery({ status: "active", pageSize: 100 });
 
@@ -38,7 +35,8 @@ export function RequisitionForm() {
   } = useForm<RequisitionFormValues>({
     resolver: zodResolver(requisitionSchema),
     defaultValues: {
-      department: user?.department ?? "",
+      // The backend has no user department; the requester picks it.
+      department: "",
       warehouseId: "",
       neededBy: todayISO(),
       priority: "normal",

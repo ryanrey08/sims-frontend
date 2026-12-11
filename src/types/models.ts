@@ -227,42 +227,66 @@ export interface Requisition extends Timestamps {
 
 // Administration ------------------------------------------------------------------------
 
+/**
+ * A role of the SIMS backend (GET /roles). Built-in roles (`key` set) take
+ * their permissions from code and cannot be edited or deleted.
+ */
 export interface Role extends Timestamps {
   id: ID;
+  /** Built-in role key ("super_admin", "admin"); null for custom roles. */
+  key: string | null;
   name: string;
   description: string;
-  permissions: Permission[];
+  /** Permission keys. Typed loosely: the backend catalog is the source of truth. */
+  permissions: string[];
+  /** Built-in role (backend `built_in`). */
   isSystem: boolean;
-  /** Derived */
+  /** Backend `users_count`. */
   userCount?: number;
 }
 
+/** One entry of the permission catalog (GET /permissions). */
 export interface PermissionDefinition {
-  key: Permission;
+  key: string;
+  /** Derived from the key prefix, e.g. "users.create" → "Users". */
   module: string;
+  /** Backend `description`. */
   label: string;
 }
 
-export interface User extends Timestamps {
+/** A role as embedded in a user resource. */
+export interface RoleSummary {
+  id: ID;
+  key: string | null;
+  name: string;
+}
+
+/** A SIMS user (GET /users). */
+export interface User {
   id: ID;
   name: string;
   email: string;
-  roleId: ID;
-  department: string;
+  /** Backend `is_active`. */
   status: "active" | "inactive";
+  roles: RoleSummary[];
   lastLoginAt: string | null;
-  /** Derived */
-  roleName?: string;
+  createdAt: string;
+  /** Derived: role names joined, "No role" when empty. */
+  roleName: string;
 }
 
+/** The signed-in user (GET /auth/me and the login response). */
 export interface AuthUser {
   id: ID;
   name: string;
   email: string;
-  roleId: ID;
+  isActive: boolean;
+  isSuperAdmin: boolean;
+  roles: RoleSummary[];
+  /** Derived: role names joined. */
   roleName: string;
-  department: string;
   permissions: Permission[];
+  lastLoginAt: string | null;
 }
 
 export interface SystemSettings {

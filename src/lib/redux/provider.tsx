@@ -4,10 +4,9 @@ import { useEffect, useState } from "react";
 import { Provider } from "react-redux";
 import { STORAGE_KEYS } from "@/constants/storage";
 import { readStorage } from "@/lib/utils/storage";
-import { sessionRestored } from "@/store/features/authSlice";
+import { sessionRestored, type StoredSession } from "@/store/features/authSlice";
 import { preferencesRestored } from "@/store/features/uiSlice";
 import { contextRestored, type AppContextState } from "@/store/features/appContextSlice";
-import type { AuthUser } from "@/types/models";
 import { makeStore, type AppStore } from "./store";
 
 /**
@@ -20,7 +19,7 @@ export function ReduxProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     store.dispatch(preferencesRestored(readStorage<{ sidebarCollapsed: boolean }>(STORAGE_KEYS.uiPreferences)));
     store.dispatch(contextRestored(readStorage<AppContextState>(STORAGE_KEYS.appContext)));
-    store.dispatch(sessionRestored(readStorage<{ user: AuthUser; token: string }>(STORAGE_KEYS.session)));
+    store.dispatch(sessionRestored(readStorage<StoredSession>(STORAGE_KEYS.session)));
   }, [store]);
 
   return <Provider store={store}>{children}</Provider>;

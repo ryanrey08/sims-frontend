@@ -10,8 +10,10 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Input } from "@/components/ui/Input";
 import { FormErrorBanner } from "@/components/forms/FormErrorBanner";
 import { FormField, fieldA11y } from "@/components/forms/FormField";
+import { apiConfig } from "@/services/api/apiConfig";
 import { useResetPasswordMutation } from "@/services/api/endpoints/authApi";
 import { resetPasswordSchema, type ResetPasswordValues } from "../schemas/authSchemas";
+import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
 
 export function ResetPasswordForm() {
   const token = useSearchParams().get("token") ?? "";
@@ -21,6 +23,8 @@ export function ResetPasswordForm() {
     handleSubmit,
     formState: { errors },
   } = useForm<ResetPasswordValues>({ resolver: zodResolver(resetPasswordSchema), defaultValues: { password: "", confirmPassword: "" } });
+
+  if (apiConfig.mode === "real") return <PasswordResetUnavailable />;
 
   if (!token) {
     return (

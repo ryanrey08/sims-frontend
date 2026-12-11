@@ -27,9 +27,16 @@ export const optionalPhone = z
 export const dateField = (label: string) =>
   z.string().min(1, `${label} is required.`).refine((value) => !Number.isNaN(Date.parse(value)), `Enter a valid date.`);
 
+/**
+ * Mirrors the backend's Password::defaults() (AppServiceProvider):
+ * min 12, mixed case, a number and a symbol. The backend also rejects passwords
+ * found in known data breaches ("uncompromised"), which only it can check.
+ */
 export const passwordField = z
   .string()
-  .min(8, "Password must be at least 8 characters.")
+  .min(12, "Password must be at least 12 characters.")
+  .max(255, "Password must be at most 255 characters.")
   .regex(/[A-Z]/, "Include at least one uppercase letter.")
   .regex(/[a-z]/, "Include at least one lowercase letter.")
-  .regex(/\d/, "Include at least one number.");
+  .regex(/\d/, "Include at least one number.")
+  .regex(/[^A-Za-z0-9]/, "Include at least one symbol.");

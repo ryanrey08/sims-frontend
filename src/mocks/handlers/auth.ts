@@ -1,26 +1,19 @@
-import type { AuthUser } from "@/types/models";
 import { getDb, newId, nowISO, persistDb } from "../database/db";
+import { toApiCurrentUser } from "./backendShapes";
 import { bodyOf, MockHttpError, requireFields, validationFailed, type MockRequest, type MockRoute } from "./utils";
 
-function toAuthUser(userId: string): AuthUser {
-  const db = getDb();
-  const user = db.users.find((item) => item.id === userId);
-  if (!user) throw new MockHttpError(401, "Your session has expired. Please sign in again.");
-  const role = db.roles.find((item) => item.id === user.roleId);
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    roleId: user.roleId,
-    roleName: role?.name ?? "—",
-    department: user.department,
-    permissions: role?.permissions ?? [],
-  };
-}
+/**
+ * Mirrors SystemAuthController (backend-api). Profile editing and password
+ * reset are mock-only conveniences: the backend has no such endpoints.
+ */
 
-function currentUserId(request: MockRequest) {
-  if (!request.userId) throw new MockHttpError(401, "Your session has expired. Please sign in again.");
-  return request.userId;
+/** Same lifetime as the backend default (API_TOKEN_TTL_MINUTES = 720). */
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+
+function currentUser(request: MockRequest) {
+  const user = request.userId ? getDb().users.find((item) => item.id === request.userId) : undefined;
+  if (!user) throw new MockHttpError(401, "Authentication is required.");
+  return user;
 }
 
 export const authRoutes: MockRoute[] = [
@@ -34,24 +27,51 @@ export const authRoutes: MockRoute[] = [
       const db = getDb();
       const email = body.email.trim().toLowerCase();
       const user = db.users.find((item) => item.email.toLowerCase() === email);
-      if (!user || db.credentials[user.email] !== body.password) {
-        throw new MockHttpError(401, "Invalid email or password.");
+      // Like the backend: one 422 for unknown email, wrong password and inactive account.
+      if (!user || db.credentials[user.email] !== body.password || !user.isActive) {
+        validationFailed({ email: ["These credentials do not match our records."] });
       }
-      if (user.status !== "active") throw new MockHttpError(403, "This account has been deactivated.");
       const token = `mock.${newId("token")}`;
       db.sessions[token] = user.id;
       user.lastLoginAt = nowISO();
       persistDb();
-      return { token, user: toAuthUser(user.id) };
+      return {
+        token_type: "Bearer",
+        access_token: token,
+        expires_at: new Date(Date.now() + TOKEN_TTL_MS).toISOString(),
+        user: toApiCurrentUser(user),
+      };
     },
   },
   {
     method: "POST",
     pattern: "/auth/logout",
     public: true,
-    handler: () => ({ message: "Signed out." }),
+    handler: () => null,
   },
-  { method: "GET", pattern: "/auth/me", handler: (request) => toAuthUser(currentUserId(request)) },
+  { method: "GET", pattern: "/auth/me", handler: (request) => ({ data: toApiCurrentUser(currentUser(request)) }) },
+  {
+    method: "PUT",
+    pattern: "/auth/password",
+    handler: (request) => {
+      const body = bodyOf<{ current_password?: string; password?: string; password_confirmation?: string }>(request);
+      requireFields(body as Record<string, unknown>, ["current_password", "password"]);
+      const db = getDb();
+      const user = currentUser(request);
+      if (body.password !== body.password_confirmation) {
+        validationFailed({ password: ["The password field confirmation does not match."] });
+      }
+      if (body.password === body.current_password) {
+        validationFailed({ password: ["The password field and current password must be different."] });
+      }
+      if (db.credentials[user.email] !== body.current_password) {
+        validationFailed({ current_password: ["The password is incorrect."] });
+      }
+      db.credentials[user.email] = body.password!;
+      persistDb();
+      return null;
+    },
+  },
   {
     method: "PUT",
     pattern: "/auth/profile",
@@ -59,32 +79,16 @@ export const authRoutes: MockRoute[] = [
       const body = bodyOf<{ name: string; email: string }>(request);
       requireFields(body, ["name", "email"]);
       const db = getDb();
-      const userId = currentUserId(request);
-      const clash = db.users.some((item) => item.id !== userId && item.email.toLowerCase() === body.email.toLowerCase());
-      if (clash) validationFailed({ email: ["This email is already used by another account."] });
-      const user = db.users.find((item) => item.id === userId)!;
+      const user = currentUser(request);
+      const clash = db.users.some((item) => item.id !== user.id && item.email.toLowerCase() === body.email.toLowerCase());
+      if (clash) validationFailed({ email: ["The email has already been taken."] });
       if (user.email !== body.email) {
         db.credentials[body.email] = db.credentials[user.email];
         delete db.credentials[user.email];
       }
       Object.assign(user, { name: body.name, email: body.email, updatedAt: nowISO() });
       persistDb();
-      return toAuthUser(userId);
-    },
-  },
-  {
-    method: "PUT",
-    pattern: "/auth/password",
-    handler: (request) => {
-      const body = bodyOf<{ currentPassword: string; newPassword: string }>(request);
-      const db = getDb();
-      const user = db.users.find((item) => item.id === currentUserId(request))!;
-      if (db.credentials[user.email] !== body.currentPassword) {
-        validationFailed({ currentPassword: ["Current password is incorrect."] });
-      }
-      db.credentials[user.email] = body.newPassword;
-      persistDb();
-      return { message: "Password updated." };
+      return { data: toApiCurrentUser(user) };
     },
   },
   {

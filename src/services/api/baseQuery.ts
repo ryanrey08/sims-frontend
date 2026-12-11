@@ -21,7 +21,15 @@ const rawRealBaseQuery = fetchBaseQuery({
 /** Converts any fetchBaseQuery error into the app-wide ApiError shape. */
 export function normalizeError(error: FetchBaseQueryError): ApiError {
   if (typeof error.status === "number") {
-    const data = (error.data ?? {}) as { message?: string; errors?: Record<string, string[] | string> };
+    // The backend renders every error as RFC 9457 problem details:
+    // { type, title, status, code, detail, request_id, errors? }.
+    const data = (error.data ?? {}) as {
+      detail?: string;
+      message?: string;
+      code?: string;
+      request_id?: string;
+      errors?: Record<string, string[] | string>;
+    };
     const errors = data.errors
       ? Object.fromEntries(
           Object.entries(data.errors).map(([field, value]) => [field, Array.isArray(value) ? value : [value]]),

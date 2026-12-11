@@ -4,12 +4,10 @@ import type {
   Product,
   PurchaseOrder,
   Requisition,
-  Role,
   StockLevel,
   StockMovement,
   StockStatus,
   Supplier,
-  User,
   Warehouse,
 } from "@/types/models";
 import { getDb, newId, nowISO } from "../database/db";
@@ -151,14 +149,6 @@ export function enrichRequisition(requisition: Requisition): Requisition {
       };
     }),
   };
-}
-
-export function enrichUser(user: User): User {
-  return { ...user, roleName: getDb().roles.find((item) => item.id === user.roleId)?.name ?? "—" };
-}
-
-export function enrichRole(role: Role): Role {
-  return { ...role, userCount: getDb().users.filter((item) => item.roleId === role.id).length };
 }
 
 /** Applies a stock change and records the movement. Callers validate availability first. */
