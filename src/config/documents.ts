@@ -14,7 +14,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { PERMISSIONS, type Permission } from "@/constants/permissions";
-import type { FieldDef } from "./masterData";
+import { isRealResource } from "@/services/api/apiConfig";
+import { fieldsFor, type FieldDef } from "./masterData";
 
 /**
  * - stock: product + quantity (+ unit cost)
@@ -99,6 +100,11 @@ export interface DocumentDef {
   itemMode: ItemMode;
   /** Ordered approvers. The document posts when the last step approves. */
   approvals: string[];
+  /**
+   * The SIMS backend's two steps for this document: approval (which gives it its number), then
+   * posting / issuing (inspection, then posting, for receiving).
+   */
+  backendApprovals?: string[];
   /** What happens to stock/property when the document posts. */
   effect: string;
   viewPermission: Permission;
@@ -116,7 +122,7 @@ const STANDARD_CARDS = (total: string): DocumentCard[] => [
   { label: "Returned / Cancelled", icon: XCircle, accent: "pink", statuses: ["rejected", "cancelled"] },
 ];
 
-export const DOCUMENTS: DocumentDef[] = [
+const DEFINITIONS: DocumentDef[] = [
   {
     key: "stock-transfers",
     title: "Stock Transfer",
@@ -126,6 +132,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Transfer inventory items between warehouses, with approval and tracking.",
     itemMode: "stock",
     approvals: THREE_STEP,
+    backendApprovals: ["Approving Officer", "Warehouse (Post Transfer)"],
     effect: "Moves stock from the source to the destination warehouse when fully approved.",
     viewPermission: PERMISSIONS.inventoryView,
     createPermission: PERMISSIONS.inventoryAdjust,
@@ -133,8 +140,8 @@ export const DOCUMENTS: DocumentDef[] = [
     fields: [
       { name: "fromWarehouseId", label: "From Warehouse", type: "select", optionsFrom: "warehouses", required: true, list: true },
       { name: "toWarehouseId", label: "To Warehouse", type: "select", optionsFrom: "warehouses", required: true, list: true },
-      { name: "requestedBy", label: "Requestor", type: "text", required: true, list: true },
-      { name: "transferType", label: "Transfer Type", type: "select", options: ["Inter-warehouse", "Replenishment", "Return to Main"], required: true },
+      { name: "requestedBy", label: "Requestor", type: "text", required: true, list: true, backend: { readOnly: true, required: false } },
+      { name: "transferType", label: "Transfer Type", type: "select", options: ["Inter-warehouse", "Replenishment", "Return to Main"], required: true, backend: { options: ["Inter-warehouse", "Replenishment", "Return to Main", "Relocation"] } },
       { name: "expectedDate", label: "Expected Transfer Date", type: "date" },
       { name: "referenceNo", label: "Reference No.", type: "text" },
     ],
@@ -172,6 +179,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Create a stock adjustment to add, deduct, or correct inventory quantity.",
     itemMode: "stock",
     approvals: THREE_STEP,
+    backendApprovals: ["Approving Officer", "Supply Officer (Post)"],
     effect: "Adds or deducts stock in the warehouse when fully approved.",
     viewPermission: PERMISSIONS.inventoryView,
     createPermission: PERMISSIONS.inventoryAdjust,
@@ -181,8 +189,8 @@ export const DOCUMENTS: DocumentDef[] = [
       { name: "referenceNo", label: "Reference No.", type: "text" },
       WAREHOUSE,
       { name: "reason", label: "Reason / Adjustment Category", type: "select", options: ["Inventory Count Variance", "Damaged / Expired", "Found Stock", "Data Entry Correction", "Others"], required: true, list: true },
-      { name: "description", label: "Adjustment Description", type: "textarea" },
-      { name: "preparedBy", label: "Prepared By", type: "text", required: true, list: true },
+      { name: "description", label: "Adjustment Description", type: "textarea", backend: { hint: "Required when the reason is Others." } },
+      { name: "preparedBy", label: "Prepared By", type: "text", required: true, list: true, backend: { readOnly: true, required: false } },
       { name: "department", label: "Department", type: "text" },
     ],
     ui: {
@@ -224,7 +232,9 @@ export const DOCUMENTS: DocumentDef[] = [
       { name: "poNumber", label: "PO Reference", type: "text", required: true, list: true },
       { name: "invoiceNo", label: "Delivery Receipt (DR) No.", type: "text" },
       WAREHOUSE,
-      { name: "inspectedBy", label: "Received By", type: "text", required: true, list: true },
+      { name: "inspectedBy", label: "Received By", type: "text", required: true, list: true, backend: { readOnly: true, required: false, label: "Inspected By" } },
+      { name: "poDate", label: "PO Date", type: "date", backendOnly: true },
+      { name: "fundCluster", label: "Fund Cluster", type: "text", backendOnly: true },
     ],
     ui: {
       title: "Receiving (GRN)",
@@ -259,21 +269,33 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Process and record the release of items to requesting units (RIS), internal consumption (ICS), or property assignment (PAR).",
     itemMode: "stock",
     approvals: ["Supply Officer", "Approving Officer"],
+    backendApprovals: ["Approving Officer", "Issuing Officer"],
     effect: "Deducts the issued quantities from the warehouse.",
     viewPermission: PERMISSIONS.requisitionsView,
     createPermission: PERMISSIONS.requisitionsCreate,
     approvePermission: PERMISSIONS.requisitionsApprove,
     fields: [
-      { name: "issuanceType", label: "Issuance Type", type: "select", options: ["RIS – Requisition and Issue Slip", "ICS – Internal Consumption Slip", "PAR – Property Assignment Receipt"], required: true, list: true },
-      { name: "referenceNo", label: "Reference No.", type: "text", required: true, list: true, placeholder: "PR-2026-00311" },
+      {
+        name: "issuanceType",
+        label: "Issuance Type",
+        type: "select",
+        options: ["RIS – Requisition and Issue Slip", "ICS – Internal Consumption Slip", "PAR – Property Assignment Receipt"],
+        required: true,
+        list: true,
+        backend: { options: ["RIS – Requisition and Issue Slip"], hint: "ICS and PAR are issued as Property Assignments." },
+      },
+      { name: "referenceNo", label: "Reference No.", type: "text", required: true, list: true, placeholder: "PR-2026-00311", backend: false },
       { name: "office", label: "Requesting Unit / Department", type: "text", required: true, list: true },
-      { name: "dateRequested", label: "Date Requested", type: "date", required: true },
+      { name: "dateRequested", label: "Date Requested", type: "date", required: true, backend: false },
+      { name: "neededOn", label: "Date Needed", type: "date", backendOnly: true },
+      { name: "responsibilityCenterCode", label: "Responsibility Center Code", type: "text", backendOnly: true },
+      { name: "fundCluster", label: "Fund Cluster", type: "text", backendOnly: true },
       WAREHOUSE,
       { name: "purpose", label: "Purpose / Remarks", type: "textarea", required: true },
-      { name: "requestedBy", label: "Requested By", type: "text", required: true, group: "side" },
-      { name: "requestedDesignation", label: "Designation", type: "text", group: "side" },
-      { name: "approvedBy", label: "Approved By", type: "text", required: true, group: "side" },
-      { name: "approvedDesignation", label: "Designation", type: "text", group: "side" },
+      { name: "requestedBy", label: "Requested By", type: "text", required: true, group: "side", backend: { readOnly: true, required: false } },
+      { name: "requestedDesignation", label: "Designation", type: "text", group: "side", backend: false },
+      { name: "approvedBy", label: "Approved By", type: "text", required: true, group: "side", backend: { readOnly: true, required: false, hint: "Filled in when the requisition is approved." } },
+      { name: "approvedDesignation", label: "Designation", type: "text", group: "side", backend: false },
     ],
     ui: {
       title: "Issuance (RIS/ICS/PAR)",
@@ -367,13 +389,16 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Return unused or excess supplies to the warehouse.",
     itemMode: "stock",
     approvals: ["Supply Officer"],
+    backendApprovals: ["Approving Officer", "Supply Officer (Post)"],
     effect: "Adds the returned quantities back to the warehouse.",
     viewPermission: PERMISSIONS.inventoryView,
     createPermission: PERMISSIONS.inventoryAdjust,
     approvePermission: PERMISSIONS.inventoryApprove,
     fields: [
       WAREHOUSE,
-      { name: "returnedBy", label: "Returned By", type: "text", required: true, list: true },
+      { name: "returnType", label: "Return Type", type: "select", options: ["From Office", "To Supplier"], required: true, backendOnly: true },
+      { name: "supplierId", label: "Supplier", type: "select", optionsFrom: "suppliers", backendOnly: true, hint: "Required for returns to a supplier." },
+      { name: "returnedBy", label: "Returned By", type: "text", required: true, list: true, backend: { required: false, hint: "Required for returns from an office." } },
       { name: "office", label: "Office", type: "text", list: true },
       { name: "reason", label: "Reason", type: "select", options: ["Excess", "Unused", "Wrong Item", "Defective"], required: true, list: true },
     ],
@@ -407,6 +432,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Conduct and manage physical inventory counts to verify actual stock against system records.",
     itemMode: "count",
     approvals: ["Supply Officer", "Property Custodian"],
+    backendApprovals: ["Approving Officer", "Supply Officer (Post)"],
     effect: "Posts the variance between counted and system quantities as adjustments.",
     viewPermission: PERMISSIONS.inventoryView,
     createPermission: PERMISSIONS.inventoryAdjust,
@@ -494,6 +520,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Assign property to an accountable officer.",
     itemMode: "property",
     approvals: ["Property Custodian"],
+    backendApprovals: ["Approving Officer", "Property Custodian (Post)"],
     effect: "Sets the accountable officer and marks the property as assigned.",
     viewPermission: PERMISSIONS.propertyView,
     createPermission: PERMISSIONS.propertyManage,
@@ -531,6 +558,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Transfer property and accountability between officers.",
     itemMode: "property",
     approvals: ["Property Custodian", "Approving Officer"],
+    backendApprovals: ["Approving Officer", "Property Custodian (Post)"],
     effect: "Moves accountability to the receiving officer.",
     viewPermission: PERMISSIONS.propertyView,
     createPermission: PERMISSIONS.propertyManage,
@@ -569,6 +597,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Return property from an accountable officer to the property office.",
     itemMode: "property",
     approvals: ["Property Custodian"],
+    backendApprovals: ["Approving Officer", "Property Custodian (Post)"],
     effect: "Clears accountability and marks the property as available.",
     viewPermission: PERMISSIONS.propertyView,
     createPermission: PERMISSIONS.propertyManage,
@@ -605,6 +634,7 @@ export const DOCUMENTS: DocumentDef[] = [
     description: "Dispose of unserviceable, lost, stolen, damaged or destroyed property.",
     itemMode: "property",
     approvals: ["Inspection Committee", "Property Custodian", "Head of Agency"],
+    backendApprovals: ["Approving Officer", "Property Custodian (Post)"],
     effect: "Marks the property as disposed (or lost) and removes accountability.",
     viewPermission: PERMISSIONS.propertyView,
     createPermission: PERMISSIONS.propertyManage,
@@ -638,6 +668,12 @@ export const DOCUMENTS: DocumentDef[] = [
     },
   },
 ];
+
+/** The documents, with fields and approval steps resolved for each one's data source (backend or demo data). */
+export const DOCUMENTS: DocumentDef[] = DEFINITIONS.map((def) => {
+  if (!isRealResource(def.key)) return { ...def, fields: fieldsFor(def.key, def.fields) };
+  return { ...def, fields: fieldsFor(def.key, def.fields), approvals: def.backendApprovals ?? def.approvals };
+});
 
 export function getDocumentDef(key: string) {
   return DOCUMENTS.find((item) => item.key === key);

@@ -13,17 +13,68 @@ export interface BackendCurrentUser {
 }
 
 /**
- * Backend permission → the SIMS permissions it grants. The backend's SIMS catalog only covers
- * users, roles and reports so far; SIMS's inventory, purchasing and other screens have no backend
- * permission yet, so only super admins (who hold every permission) see them.
+ * Backend permission (App\Enums\Permission, SIMS's) → the screen permissions it opens. The screens
+ * group permissions more coarsely than the backend; the backend still checks every action, and
+ * document screens also look at the exact backend permission (`grants`) for approve and post.
  */
 const PERMISSION_MAP: Record<string, Permission[]> = {
   "users.view": ["users.view"],
-  "users.create": ["users.manage"],
-  "users.deactivate": ["users.manage"],
+  "users.create": ["users.view", "users.manage"],
+  "users.deactivate": ["users.view", "users.manage"],
+  "roles.view": ["roles.manage"],
   "roles.manage": ["roles.manage"],
   "roles.assign": ["roles.manage"],
   "reports.view": ["reports.view"],
+  "sims_reports.view": ["reports.view"],
+  "sims_audit_trail.view": ["monitoring.view"],
+  // Master data
+  "units_of_measure.view": ["products.view"],
+  "units_of_measure.manage": ["products.manage"],
+  "item_classifications.view": ["products.view"],
+  "item_classifications.manage": ["products.manage"],
+  "item_categories.view": ["products.view"],
+  "item_categories.manage": ["products.manage"],
+  "items.view": ["products.view"],
+  "items.manage": ["products.manage"],
+  "sims_suppliers.view": ["suppliers.view"],
+  "sims_suppliers.manage": ["suppliers.manage"],
+  "warehouses.view": ["warehouses.view"],
+  "warehouses.manage": ["warehouses.manage"],
+  // Stock: the dashboard, stock on hand, movements and monitoring all need inventory.view.
+  "inventory.view": ["inventory.view", "dashboard.view", "monitoring.view"],
+  "receiving.view": ["inventory.view"],
+  "receiving.manage": ["inventory.adjust"],
+  "receiving.inspect": ["inventory.approve"],
+  "receiving.accept": ["inventory.approve"],
+  "stock_transfers.view": ["inventory.view"],
+  "stock_transfers.manage": ["inventory.adjust"],
+  "stock_transfers.approve": ["inventory.approve"],
+  "stock_transfers.post": ["inventory.approve"],
+  "stock_adjustments.view": ["inventory.view"],
+  "stock_adjustments.manage": ["inventory.adjust"],
+  "stock_adjustments.approve": ["inventory.approve"],
+  "stock_adjustments.post": ["inventory.approve"],
+  "stock_returns.view": ["inventory.view"],
+  "stock_returns.manage": ["inventory.adjust"],
+  "stock_returns.approve": ["inventory.approve"],
+  "stock_returns.post": ["inventory.approve"],
+  "physical_counts.view": ["inventory.view"],
+  "physical_counts.manage": ["inventory.adjust"],
+  "physical_counts.approve": ["inventory.approve"],
+  "physical_counts.post": ["inventory.approve"],
+  "requisitions.view": ["requisitions.view"],
+  "requisitions.manage": ["requisitions.create"],
+  "requisitions.approve": ["requisitions.approve"],
+  "requisitions.issue": ["requisitions.approve"],
+  // Property
+  "property.view": ["property.view"],
+  "property.manage": ["property.manage"],
+  "property.approve": ["property.approve"],
+  "property.post": ["property.approve"],
+  "property_counts.view": ["property.view"],
+  "property_counts.manage": ["property.manage"],
+  "property_counts.approve": ["property.approve"],
+  "property_counts.post": ["property.approve"],
 };
 
 function permissionsOf(user: BackendCurrentUser): Permission[] {
@@ -53,5 +104,7 @@ export function toAuthUser(user: BackendCurrentUser): AuthUser {
     // The backend has no departments yet.
     department: "",
     permissions: permissionsOf(user),
+    grants: user.permissions ?? [],
+    isSuperAdmin: Boolean(user.is_super_admin),
   };
 }

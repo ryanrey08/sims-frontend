@@ -2,6 +2,8 @@ import type { ListParams, Paginated } from "@/types/api";
 import type { DocumentAttachment, DocumentItem, FieldValue, TransactionDocument } from "@/types/records";
 import { cleanParams } from "@/lib/utils/query";
 import { baseApi } from "../baseApi";
+import { documents } from "../backend/documents";
+import { dual } from "../backend/dual";
 
 export interface DocumentInput {
   date: string;
@@ -20,7 +22,7 @@ const POSTING_TAGS = ["Document", "Stock", "Movement", "Dashboard", "Report", "M
 export const documentsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getDocuments: build.query<Paginated<TransactionDocument>, { type: string; params?: ListParams }>({
-      query: ({ type, params }) => ({ url: `/documents/${type}`, params: cleanParams(params) }),
+      queryFn: dual(({ type }) => type, ({ type, params }) => ({ url: `/documents/${type}`, params: cleanParams(params) }), (api, { type, params }) => documents.list(api, type, params)),
       providesTags: (result, _error, { type }) => [
         ...(result?.data ?? []).map((doc) => ({ type: "Document" as const, id: doc.id })),
         { type: "Document", id: `${type}:LIST` },
@@ -31,15 +33,23 @@ export const documentsApi = baseApi.injectEndpoints({
       providesTags: ["Document"],
     }),
     getDocument: build.query<TransactionDocument, { type: string; id: string }>({
-      query: ({ type, id }) => `/documents/${type}/${id}`,
+      queryFn: dual(({ type }) => type, ({ type, id }) => `/documents/${type}/${id}`, (api, { type, id }) => documents.get(api, type, id)),
       providesTags: (_result, _error, { id }) => [{ type: "Document", id }],
     }),
     saveDocument: build.mutation<TransactionDocument, { type: string; id?: string; body: DocumentInput }>({
-      query: ({ type, id, body }) => ({ url: id ? `/documents/${type}/${id}` : `/documents/${type}`, method: id ? "PUT" : "POST", body }),
+      queryFn: dual(
+        ({ type }) => type,
+        ({ type, id, body }) => ({ url: id ? `/documents/${type}/${id}` : `/documents/${type}`, method: id ? "PUT" : "POST", body }),
+        (api, { type, id, body }) => documents.save(api, type, id, body),
+      ),
       invalidatesTags: ["Document", "Activity", "Stock"],
     }),
     documentAction: build.mutation<TransactionDocument, { type: string; id: string; action: "submit" | "approve" | "reject" | "cancel"; remarks?: string }>({
-      query: ({ type, id, action, remarks }) => ({ url: `/documents/${type}/${id}/${action}`, method: "POST", body: { remarks } }),
+      queryFn: dual(
+        ({ type }) => type,
+        ({ type, id, action, remarks }) => ({ url: `/documents/${type}/${id}/${action}`, method: "POST", body: { remarks } }),
+        (api, { type, id, action, remarks }) => documents.action(api, type, id, action, remarks),
+      ),
       // Write the returned document straight into its detail cache, then refresh dependents.
       async onQueryStarted({ type, id }, { dispatch, queryFulfilled }) {
         try {

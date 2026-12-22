@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { PERMISSIONS } from "@/constants/permissions";
-import { INBOUND_TYPES } from "@/constants/status";
+import { isInbound } from "@/constants/status";
 import { useBreadcrumbLabel } from "@/hooks/useBreadcrumbLabel";
 import { useToast } from "@/hooks/useToast";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/utils/format";
@@ -76,7 +76,7 @@ function ProductDetail({ product }: { product: Product }) {
       header: "Qty",
       align: "right",
       cell: (row) => {
-        const inbound = (INBOUND_TYPES as readonly string[]).includes(row.type);
+        const inbound = isInbound(row);
         return <span className={inbound ? "font-semibold text-emerald-700" : "font-semibold text-red-600"}>{inbound ? "+" : "−"}{row.quantity}</span>;
       },
     },

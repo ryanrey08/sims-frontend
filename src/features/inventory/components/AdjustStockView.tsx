@@ -52,7 +52,8 @@ function AdjustStock() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       const movement = await createAdjustment(values).unwrap();
-      toast.success("Stock adjusted", `${movement.productName}: new balance ${movement.balanceAfter} ${movement.unit} (${movement.reference})`);
+      if (movement.pendingApproval) toast.success("Adjustment submitted for approval", `${movement.reference}: ${movement.productName}. Stock changes when it is approved and posted.`);
+      else toast.success("Stock adjusted", `${movement.productName}: new balance ${movement.balanceAfter} ${movement.unit} (${movement.reference})`);
       // Reset quantity and reason for the next adjustment, keep the selections.
       reset({ ...values, quantity: 1, reason: "" });
     } catch (error) {

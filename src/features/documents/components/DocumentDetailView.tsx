@@ -100,7 +100,7 @@ function DocumentDetail({ def, doc }: { def: DocumentDef; doc: TransactionDocume
   const pending = doc.approvals.find((step) => step.status === "pending");
   const pendingIndex = pending ? doc.approvals.indexOf(pending) : -1;
   const lastStep = pendingIndex === doc.approvals.length - 1;
-  const editable = doc.status === "draft" || doc.status === "rejected";
+  const editable = doc.editable ?? (doc.status === "draft" || doc.status === "rejected");
   const approver = doc.status === "pending" && can(def.approvePermission);
   const approveLabel = lastStep ? "Approve & Post" : "Approve";
 

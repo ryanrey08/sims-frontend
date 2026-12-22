@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/useToast";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { formatRelative } from "@/lib/utils/format";
 import { useGetRolesQuery } from "@/services/api/endpoints/rolesApi";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useDeleteUserMutation, useGetUsersQuery, useUpdateUserStatusMutation } from "@/services/api/endpoints/usersApi";
 import { selectCurrentUser } from "@/store/features/authSlice";
 import type { User } from "@/types/models";
@@ -77,7 +78,8 @@ export function UsersListView() {
             { label: "View", icon: Eye, onSelect: () => router.push(`/users/${row.id}`) },
             { label: "Edit", icon: Pencil, onSelect: () => router.push(`/users/${row.id}/edit`), hidden: !canManage },
             { label: row.status === "active" ? "Deactivate" : "Activate", icon: Power, onSelect: () => toggle(row), hidden: !canManage || row.id === me?.id },
-            { label: "Delete", icon: Trash2, danger: true, onSelect: () => setToDelete(row), hidden: !canManage || row.id === me?.id },
+            // The SIMS backend does not delete users: deactivate them instead.
+            { label: "Delete", icon: Trash2, danger: true, onSelect: () => setToDelete(row), hidden: !canManage || row.id === me?.id || isRealResource("users") },
           ]}
         />
       ),

@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { ITEM_TYPE_OPTIONS, PRODUCT_STATUS_OPTIONS, UNIT_OPTIONS, VALUATION_METHOD_OPTIONS } from "@/constants/options";
+import { useReferenceOptions } from "@/hooks/useReferenceOptions";
 import { useToast } from "@/hooks/useToast";
+import { isRealResource } from "@/services/api/apiConfig";
 import { cn } from "@/lib/utils/cn";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { formatCurrency } from "@/lib/utils/format";
@@ -24,6 +26,11 @@ import type { Product } from "@/types/models";
 import { productSchema, type ProductFormValues } from "../schemas/productSchema";
 
 const DRAFT_KEY = "sims.itemMaster.draft";
+/**
+ * On the SIMS backend the item type is an item classification and the UoM a unit-of-measure record,
+ * both chosen by id; subcategory, item group, valuation method and photos are not kept there.
+ */
+const BACKEND = isRealResource("products");
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const EMPTY: ProductFormValues = {
@@ -56,7 +63,19 @@ const EMPTY: ProductFormValues = {
 };
 
 function toValues(product?: Product): ProductFormValues {
-  if (!product) return EMPTY;
+  if (!product) return BACKEND ? { ...EMPTY, itemType: "", unit: "" } : EMPTY;
+  if (BACKEND) {
+    return {
+      ...EMPTY,
+      ...Object.fromEntries(Object.entries(product).filter(([, value]) => value !== null && value !== undefined && !(typeof value === "number" && Number.isNaN(value)))),
+      itemType: product.itemClassificationId ?? "",
+      unit: product.unitId ?? "",
+      description: product.description ?? "",
+      preferredSupplierId: product.preferredSupplierId ?? "",
+      defaultWarehouseId: product.defaultWarehouseId ?? "",
+      barcode: product.barcode ?? "",
+    } as ProductFormValues;
+  }
   return {
     ...EMPTY,
     ...Object.fromEntries(Object.entries(product).filter(([, value]) => value !== null && value !== undefined)),
@@ -100,6 +119,10 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
   const { data: categories } = useGetCategoriesQuery({ status: "active", pageSize: 100 });
   const { data: warehouses } = useGetWarehousesQuery({ status: "active", pageSize: 100 });
   const { data: allProducts } = useGetProductsQuery({ pageSize: 500, sortBy: "sku" }, { skip: isEdit });
+  const classifications = useReferenceOptions(BACKEND ? "item-classifications" : undefined);
+  const units = useReferenceOptions(BACKEND ? "units" : undefined);
+  const itemTypeOptions = BACKEND ? classifications.options : ITEM_TYPE_OPTIONS;
+  const unitOptions = BACKEND ? units.options : UNIT_OPTIONS;
 
   const nextCode = () => {
     const numbers = (allProducts?.data ?? []).map((item) => Number(item.sku.replace(/\D/g, "")) || 0);
@@ -149,6 +172,8 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
         preferredSupplierId: values.preferredSupplierId || null,
         defaultWarehouseId: values.defaultWarehouseId || null,
         barcode: values.barcode || undefined,
+        // Backend: the selects hold the classification's and the unit's ids.
+        ...(BACKEND ? { itemClassificationId: values.itemType, unitId: values.unit } : {}),
       };
       try {
         const saved = product ? await updateProduct({ id: product.id, body }).unwrap() : await createProduct(body).unwrap();
@@ -202,10 +227,10 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
                 <Input {...text("shortDescription")} />
               </HField>
               <HField label="Item Type" htmlFor="itemType" required error={err("itemType")} labelWidth="w-32">
-                <Select options={ITEM_TYPE_OPTIONS} {...text("itemType")} />
+                <Select key={itemTypeOptions.length} placeholder={BACKEND ? "Select item type" : undefined} options={itemTypeOptions} {...text("itemType")} />
               </HField>
               <HField label="UoM" htmlFor="unit" required error={err("unit")} labelWidth="w-32">
-                <Select options={UNIT_OPTIONS} {...text("unit")} />
+                <Select key={unitOptions.length} placeholder={BACKEND ? "Select unit" : undefined} options={unitOptions} {...text("unit")} />
               </HField>
               <HField label="Status" htmlFor="status" required error={err("status")} labelWidth="w-32">
                 <Select options={PRODUCT_STATUS_OPTIONS} className="font-semibold text-[#1a7f46]" {...text("status")} />
@@ -217,12 +242,16 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
               <HField label="Category" htmlFor="categoryId" required error={err("categoryId")} labelWidth="w-32">
                 <Select placeholder="Select category" options={(categories?.data ?? []).map((item) => ({ label: item.name, value: item.id }))} {...text("categoryId")} />
               </HField>
-              <HField label="Subcategory" htmlFor="subcategory" error={err("subcategory")} labelWidth="w-32">
-                <Input {...text("subcategory")} />
-              </HField>
-              <HField label="Item Group" htmlFor="itemGroup" error={err("itemGroup")} labelWidth="w-32">
-                <Input {...text("itemGroup")} />
-              </HField>
+              {!BACKEND && (
+                <>
+                  <HField label="Subcategory" htmlFor="subcategory" error={err("subcategory")} labelWidth="w-32">
+                    <Input {...text("subcategory")} />
+                  </HField>
+                  <HField label="Item Group" htmlFor="itemGroup" error={err("itemGroup")} labelWidth="w-32">
+                    <Input {...text("itemGroup")} />
+                  </HField>
+                </>
+              )}
               <HField label="Brand" htmlFor="brand" error={err("brand")} labelWidth="w-32">
                 <Input {...text("brand")} />
               </HField>
@@ -244,10 +273,10 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
               )}
             </div>
             <div className="mt-3 flex gap-2">
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => imageInput.current?.click()} leftIcon={<Upload className="h-3.5 w-3.5" />}>Upload Image</Button>
-              <Button size="sm" variant="outline" className="text-red-600" onClick={() => setValue("imageUrl", "", { shouldDirty: true })} disabled={!imageUrl} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Remove</Button>
+              <Button size="sm" variant="outline" className="flex-1" onClick={() => imageInput.current?.click()} disabled={BACKEND} leftIcon={<Upload className="h-3.5 w-3.5" />}>Upload Image</Button>
+              <Button size="sm" variant="outline" className="text-red-600" onClick={() => setValue("imageUrl", "", { shouldDirty: true })} disabled={!imageUrl || BACKEND} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Remove</Button>
             </div>
-            <p className="mt-2 text-xs text-slate-500">Suggested formats: JPG, PNG (Max 5 MB)</p>
+            <p className="mt-2 text-xs text-slate-500">{BACKEND ? "Item photos are not stored by the SIMS server yet." : "Suggested formats: JPG, PNG (Max 5 MB)"}</p>
             <input
               ref={imageInput}
               type="file"
@@ -300,9 +329,11 @@ export function ProductForm({ product, copyFrom }: { product?: Product; copyFrom
               <HField label="Unit Price (Optional)" htmlFor="unitPrice" error={err("unitPrice")} labelWidth="w-32">
                 <Input type="number" step="0.01" min={0} {...number("unitPrice")} />
               </HField>
-              <HField label="Valuation Method" htmlFor="valuationMethod" required error={err("valuationMethod")} labelWidth="w-32">
-                <Select options={VALUATION_METHOD_OPTIONS} {...text("valuationMethod")} />
-              </HField>
+              {!BACKEND && (
+                <HField label="Valuation Method" htmlFor="valuationMethod" required error={err("valuationMethod")} labelWidth="w-32">
+                  <Select options={VALUATION_METHOD_OPTIONS} {...text("valuationMethod")} />
+                </HField>
+              )}
             </div>
           </FormBlock>
         </div>

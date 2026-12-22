@@ -10,7 +10,7 @@ export interface MasterRecord {
   [field: string]: FieldValue | undefined;
 }
 
-export type DocumentStatus = "draft" | "pending" | "approved" | "posted" | "rejected" | "cancelled";
+export type DocumentStatus = "draft" | "pending" | "approved" | "posted" | "rejected" | "cancelled" | "reversed";
 
 export interface ApprovalStep {
   role: string;
@@ -34,6 +34,12 @@ export interface DocumentItem {
   poQty?: number;
   receivedQty?: number;
   rejectedQty?: number;
+  /** SIMS backend: the storage location of a counted line. */
+  locationId?: string;
+  /** SIMS backend requisitions: the quantity asked for (`quantity` is what was approved or issued). */
+  requestedQty?: number;
+  /** SIMS backend: stock on hand for the line, when the server says. */
+  available?: number;
   /** Derived by the API */
   code?: string;
   description?: string;
@@ -63,6 +69,12 @@ export interface TransactionDocument {
   updatedAt: string;
   /** Derived: display labels for reference fields (e.g. warehouse names). */
   labels?: Record<string, string>;
+  /** SIMS backend: whether it can still be edited (drafts and returned documents). */
+  editable?: boolean;
+  /** SIMS backend: why it was cancelled or rejected. */
+  cancellationReason?: string;
+  /** SIMS backend: warnings from the server, e.g. more requested than on hand. */
+  warnings?: string[];
   totalQuantity?: number;
   totalAmount?: number;
 }

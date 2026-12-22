@@ -15,6 +15,8 @@ export interface PaginationMeta {
   pageSize: number;
   total: number;
   totalPages: number;
+  /** False when the server keeps its own order and ignores sortBy (the SIMS backend). */
+  sortable?: boolean;
 }
 
 export interface Paginated<T> {

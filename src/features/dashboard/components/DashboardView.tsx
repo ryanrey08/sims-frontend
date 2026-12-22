@@ -12,7 +12,7 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { PERMISSIONS } from "@/constants/permissions";
-import { INBOUND_TYPES } from "@/constants/status";
+import { isInbound } from "@/constants/status";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { formatCurrency, formatNumber, formatRelative } from "@/lib/utils/format";
 import { useGetDashboardSummaryQuery, useGetRecentActivitiesQuery } from "@/services/api/endpoints/dashboardApi";
@@ -117,7 +117,7 @@ export function DashboardView() {
           <CardHeader title="Recent stock movements" actions={<ButtonLink href="/inventory/movements" variant="ghost" size="sm">View all</ButtonLink>} />
           <ul className="divide-y divide-line">
             {data?.recentMovements.map((movement) => {
-              const inbound = (INBOUND_TYPES as readonly string[]).includes(movement.type);
+              const inbound = isInbound(movement);
               return (
                 <li key={movement.id} className="flex items-center gap-3 px-5 py-3">
                   <div className="min-w-0 flex-1">

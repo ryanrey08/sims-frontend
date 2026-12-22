@@ -1,4 +1,5 @@
 import { PERMISSIONS, type Permission } from "@/constants/permissions";
+import { isRealResource } from "@/services/api/apiConfig";
 
 export const PROPERTY_CATEGORIES = ["ICT Equipment", "Office Equipment", "Furniture & Fixtures", "Motor Vehicles", "Building Facilities", "Security Equipment", "Machinery & Equipment"];
 
@@ -23,6 +24,15 @@ export interface FieldDef {
   group?: "main" | "side";
   /** Span both columns of a two-column form. */
   wide?: boolean;
+  /**
+   * When the SIMS backend serves the resource: `false` drops a field the backend has no column
+   * for, an object replaces parts of the field (e.g. a free-text unit becomes a unit lookup).
+   */
+  backend?: false | Partial<FieldDef>;
+  /** A field only the SIMS backend has; hidden while the resource uses the demo data. */
+  backendOnly?: boolean;
+  /** Shown on the record but set by the server or a workflow, never edited on the form. */
+  readOnly?: boolean;
 }
 
 export interface MasterDataDef {
@@ -41,7 +51,7 @@ export interface MasterDataDef {
 const STATUS: FieldDef = { name: "status", label: "Status", type: "select", options: ["active", "inactive"], required: true, list: true };
 
 /** Master-data registries from the SIMS design. The UI and the mock API are both driven by these. */
-export const MASTER_DATA: MasterDataDef[] = [
+const REGISTRIES: MasterDataDef[] = [
   {
     key: "locations",
     title: "Warehouse Locations",
@@ -60,7 +70,7 @@ export const MASTER_DATA: MasterDataDef[] = [
       { name: "rack", label: "Rack", type: "text", list: true },
       { name: "bin", label: "Bin", type: "text", list: true },
       { name: "capacity", label: "Capacity", type: "number", list: true },
-      { name: "uom", label: "UoM", type: "select", options: ["pcs", "box", "pallet", "kg", "liter"] },
+      { name: "uom", label: "UoM", type: "select", options: ["pcs", "box", "pallet", "kg", "liter"], backend: { name: "capacityUnitId", options: undefined, optionsFrom: "units" } },
       { name: "description", label: "Location Description", type: "textarea" },
       STATUS,
     ],
@@ -77,8 +87,8 @@ export const MASTER_DATA: MasterDataDef[] = [
     fields: [
       { name: "code", label: "Code", type: "text", required: true, list: true, unique: true },
       { name: "name", label: "Classification", type: "text", required: true, list: true },
-      { name: "accountCode", label: "UACS / Account Code", type: "text", list: true },
-      { name: "nature", label: "Nature", type: "select", options: ["Consumable", "Semi-Expendable", "PPE"], required: true, list: true },
+      { name: "accountCode", label: "UACS / Account Code", type: "text", list: true, backend: false },
+      { name: "nature", label: "Nature", type: "select", options: ["Consumable", "Semi-Expendable", "PPE"], required: true, list: true, backend: false },
       { name: "description", label: "Description", type: "textarea" },
       STATUS,
     ],
@@ -95,8 +105,9 @@ export const MASTER_DATA: MasterDataDef[] = [
     fields: [
       { name: "code", label: "Code", type: "text", required: true, list: true, unique: true, placeholder: "pcs" },
       { name: "name", label: "Unit Name", type: "text", required: true, list: true },
-      { name: "baseUnit", label: "Base Unit", type: "text", list: true },
-      { name: "conversion", label: "Conversion to Base", type: "number", list: true, hint: "How many base units make one of this unit." },
+      { name: "baseUnit", label: "Base Unit", type: "text", list: true, backend: false },
+      { name: "conversion", label: "Conversion to Base", type: "number", list: true, hint: "How many base units make one of this unit.", backend: false },
+      { name: "description", label: "Description", type: "textarea", backendOnly: true },
       STATUS,
     ],
   },
@@ -112,8 +123,9 @@ export const MASTER_DATA: MasterDataDef[] = [
     fields: [
       { name: "code", label: "Account Code", type: "text", required: true, list: true, unique: true },
       { name: "name", label: "Classification", type: "text", required: true, list: true },
-      { name: "usefulLife", label: "Useful Life (years)", type: "number", required: true, list: true },
-      { name: "residualRate", label: "Residual Value (%)", type: "number", list: true },
+      { name: "usefulLife", label: "Useful Life (years)", type: "number", required: true, list: true, backend: false },
+      { name: "residualRate", label: "Residual Value (%)", type: "number", list: true, backend: false },
+      { name: "description", label: "Description", type: "textarea", backendOnly: true },
       STATUS,
     ],
   },
@@ -145,33 +157,34 @@ export const MASTER_DATA: MasterDataDef[] = [
     viewPermission: PERMISSIONS.propertyView,
     managePermission: PERMISSIONS.propertyManage,
     fields: [
-      { name: "propertyNo", label: "Property No.", type: "text", required: true, list: true, unique: true, placeholder: "PROP-000025" },
+      { name: "propertyNo", label: "Property No.", type: "text", required: true, list: true, unique: true, placeholder: "PROP-000025", backend: { required: false, hint: "Leave blank to number it automatically." } },
       { name: "description", label: "Description", type: "text", required: true, list: true },
       { name: "category", label: "Category", type: "select", options: PROPERTY_CATEGORIES, required: true, list: true },
       { name: "propertyType", label: "Property Type", type: "select", options: ["Equipment", "Furniture", "Vehicle", "Building", "Other"], required: true },
       { name: "classificationId", label: "Account", type: "select", optionsFrom: "property-classifications", required: true },
-      { name: "serialNo", label: "Serial No.", type: "text", required: true, list: true },
+      { name: "serialNo", label: "Serial No.", type: "text", required: true, list: true, backend: { required: false } },
       { name: "brand", label: "Brand", type: "text" },
       { name: "model", label: "Model", type: "text" },
       { name: "assetTag", label: "Asset Tag / RFID", type: "text" },
-      { name: "uom", label: "UOM", type: "select", options: ["unit", "set", "lot", "pc"] },
+      { name: "uom", label: "UOM", type: "select", options: ["unit", "set", "lot", "pc"], backend: { name: "unitOfMeasureId", options: undefined, optionsFrom: "units" } },
       { name: "acquisitionDate", label: "Acquisition Date", type: "date", required: true, list: true },
       { name: "acquisitionCost", label: "Acquisition Cost", type: "currency", required: true, list: true },
-      { name: "supplierName", label: "Supplier", type: "text" },
+      { name: "supplierName", label: "Supplier", type: "text", backend: { name: "supplierId", type: "select", optionsFrom: "suppliers" } },
       { name: "poNo", label: "PO / Reference No.", type: "text" },
       { name: "fundingSource", label: "Funding Source", type: "select", options: ["GAA", "Income", "Trust Fund", "Donation"] },
       { name: "warrantyUntil", label: "Warranty Until", type: "date" },
-      { name: "locationId", label: "Location", type: "select", optionsFrom: "locations", required: true, list: true },
+      { name: "locationId", label: "Location", type: "select", optionsFrom: "locations", required: true, list: true, backend: { required: false } },
       { name: "department", label: "Department", type: "text" },
-      { name: "accountableId", label: "Custodian", type: "select", optionsFrom: "employees" },
+      { name: "accountableId", label: "Custodian", type: "select", optionsFrom: "employees", backend: { readOnly: true, hint: "Set by a property assignment, transfer or return." } },
       { name: "condition", label: "Condition", type: "select", options: ["Serviceable", "For Repair", "Unserviceable"], required: true, list: true },
-      { name: "depreciationMethod", label: "Depreciation Method", type: "select", options: ["Straight-Line"] },
-      { name: "usefulLife", label: "Useful Life (Years)", type: "number" },
-      { name: "salvageValue", label: "Salvage Value", type: "currency" },
-      { name: "imageUrl", label: "Image", type: "text" },
-      { name: "attachments", label: "Attachments (JSON)", type: "text" },
+      { name: "flag", label: "Flag", type: "select", options: ["for-maintenance", "for-disposal"], backendOnly: true },
+      { name: "depreciationMethod", label: "Depreciation Method", type: "select", options: ["Straight-Line"], backend: false },
+      { name: "usefulLife", label: "Useful Life (Years)", type: "number", backend: false },
+      { name: "salvageValue", label: "Salvage Value", type: "currency", backend: false },
+      { name: "imageUrl", label: "Image", type: "text", backend: false },
+      { name: "attachments", label: "Attachments (JSON)", type: "text", backend: false },
       { name: "remarks", label: "Remarks", type: "textarea" },
-      { name: "status", label: "Status", type: "select", options: ["available", "assigned", "for-maintenance", "for-disposal", "transferred", "disposed", "lost"], required: true, list: true },
+      { name: "status", label: "Status", type: "select", options: ["available", "assigned", "for-maintenance", "for-disposal", "transferred", "disposed", "lost"], required: true, list: true, backend: { readOnly: true, required: false, options: ["available", "assigned", "for-maintenance", "for-disposal", "disposed", "lost"] } },
     ],
   },
 
@@ -290,6 +303,23 @@ export const MASTER_DATA: MasterDataDef[] = [
     ],
   },
 ];
+
+/**
+ * A form's fields for the data source in use: the SIMS backend's fields when it serves `resource`
+ * (see FieldDef.backend / backendOnly), otherwise the demo-data fields.
+ */
+export function fieldsFor(resource: string, fields: FieldDef[]): FieldDef[] {
+  const real = isRealResource(resource);
+  return fields.flatMap((field) => {
+    if (!real) return field.backendOnly ? [] : [field];
+    if (field.backend === false) return [];
+    const { backend, ...rest } = field;
+    return [{ ...rest, ...(backend ?? {}) }];
+  });
+}
+
+/** The registries, with each one's fields resolved for its data source. */
+export const MASTER_DATA: MasterDataDef[] = REGISTRIES.map((def) => ({ ...def, fields: fieldsFor(def.key, def.fields) }));
 
 export function getMasterData(key: string) {
   return MASTER_DATA.find((item) => item.key === key);

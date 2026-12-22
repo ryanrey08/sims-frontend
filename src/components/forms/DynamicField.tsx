@@ -20,17 +20,17 @@ export function schemaForFields(fields: FieldDef[]) {
           schema = schema.refine((value) => value === "" || !Number.isNaN(Number(value)), `${field.label} must be a number.`) as unknown as z.ZodString;
           schema = schema.refine((value) => value === "" || Number(value) >= 0, `${field.label} cannot be negative.`) as unknown as z.ZodString;
         }
-        if (field.required) schema = schema.refine((value) => value !== "", `${field.label} is required.`) as unknown as z.ZodString;
+        if (field.required && !field.readOnly) schema = schema.refine((value) => value !== "", `${field.label} is required.`) as unknown as z.ZodString;
         return [field.name, schema];
       }),
     ),
   );
 }
 
-/** Converts string form values to API values (numbers for numeric fields, null for empty). */
+/** Converts string form values to API values (numbers for numeric fields, null for empty). Read-only fields are left out. */
 export function toApiValues(fields: FieldDef[], values: Record<string, string>) {
   return Object.fromEntries(
-    fields.map((field) => {
+    fields.filter((field) => !field.readOnly).map((field) => {
       const raw = values[field.name] ?? "";
       if (raw === "") return [field.name, null];
       return [field.name, field.type === "number" || field.type === "currency" ? Number(raw) : raw];
@@ -59,6 +59,7 @@ export function DynamicField({
   layout?: "stacked" | "horizontal";
   readOnly?: boolean;
 }) {
+  readOnly = readOnly || field.readOnly;
   const { options: referenceOptions, loading } = useReferenceOptions(field.optionsFrom);
   const a11y = fieldA11y(field.name, error);
   let control: React.ReactNode;
@@ -67,13 +68,14 @@ export function DynamicField({
     // Remount once async options arrive so React Hook Form re-applies the stored value.
     control = <Select key={options.length} placeholder={loading ? "Loading…" : `Select ${field.label.toLowerCase()}`} options={options} disabled={readOnly} {...a11y} {...registration} />;
   } else if (field.type === "textarea") {
-    control = <Textarea rows={2} placeholder={field.placeholder} {...a11y} {...registration} />;
+    control = <Textarea rows={2} placeholder={field.placeholder} readOnly={readOnly} {...a11y} {...registration} />;
   } else {
     control = (
       <Input
         type={field.type === "date" ? "date" : field.type === "number" || field.type === "currency" ? "number" : "text"}
         step={field.type === "currency" ? "0.01" : undefined}
         placeholder={field.placeholder}
+        readOnly={readOnly}
         {...a11y}
         {...registration}
       />

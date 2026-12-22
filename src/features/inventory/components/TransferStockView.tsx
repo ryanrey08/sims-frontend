@@ -50,7 +50,8 @@ function TransferStock() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       const movement = await createTransfer({ ...values, reason: values.reason ?? "" }).unwrap();
-      toast.success("Transfer posted", `${values.quantity} ${movement.unit} of ${movement.productName} moved (${movement.reference}).`);
+      if (movement.pendingApproval) toast.success("Transfer submitted for approval", `${movement.reference}: ${values.quantity} ${movement.unit ?? ""} of ${movement.productName}. Stock moves when it is approved and posted.`);
+      else toast.success("Transfer posted", `${values.quantity} ${movement.unit} of ${movement.productName} moved (${movement.reference}).`);
       reset({ ...values, quantity: 1, reason: "" });
     } catch (error) {
       if (!applyServerErrors(error, setError)) toast.error("Could not transfer stock", error);

@@ -42,14 +42,62 @@ export function resourcePath(url: string): string {
   return url.split("?")[0].replace(/^\/+/, "");
 }
 
-/** Whether a request goes to the in-browser mock API instead of the real backend. */
-export function shouldMock(url: string): boolean {
-  if (apiConfig.mode === "real") return false;
-  const path = resourcePath(url);
-  return !apiConfig.realResources.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+/**
+ * Frontend resources the SIMS backend (backend-api) serves, verified against its routes. In "real"
+ * mode these go to the backend and everything else keeps the in-browser demo data, flagged on screen.
+ * Keys are frontend resource names (document types, master-data registries, modules), not backend paths.
+ */
+export const BACKEND_RESOURCES = [
+  "auth",
+  "users",
+  "roles",
+  "permissions",
+  "dashboard",
+  "warehouses",
+  "locations",
+  "units",
+  "item-classifications",
+  "categories",
+  "suppliers",
+  "products",
+  "employees",
+  "property-classifications",
+  "properties",
+  "inventory",
+  "stock-transfers",
+  "stock-adjustments",
+  "receiving",
+  "issuances",
+  "returns",
+  "physical-counts",
+  "property-assignments",
+  "property-transfers",
+  "property-returns",
+  "property-disposals",
+  "reports",
+] as const;
+
+export type BackendResource = (typeof BACKEND_RESOURCES)[number];
+
+/**
+ * Whether a frontend resource (e.g. "warehouses", "stock-transfers") is served by the real backend:
+ * every supported resource in "real" mode; in "mock" mode only those named in
+ * NEXT_PUBLIC_API_REAL_RESOURCES, so modules can be switched over one at a time.
+ */
+export function isRealResource(resource: string): boolean {
+  if (apiConfig.mode === "real") return (BACKEND_RESOURCES as readonly string[]).includes(resource);
+  return apiConfig.realResources.includes(resource);
 }
 
-/** Whether a whole resource (e.g. "auth") is served by the real backend. */
-export function isRealResource(resource: string): boolean {
-  return !shouldMock(`/${resource}`);
+/** Whether the backend serves any SIMS data in this build (real mode, or at least one real resource). */
+export const usesBackend = apiConfig.mode === "real" || apiConfig.realResources.length > 0;
+
+/**
+ * Whether a request made through the shared base query goes to the in-browser mock API. Real-mode
+ * endpoints call the backend client directly (services/api/backend/client.ts); only endpoints that
+ * keep a plain `query`, such as sign-in, are routed here by their first path segment.
+ */
+export function shouldMock(url: string): boolean {
+  const [resource] = resourcePath(url).split("/");
+  return !(resource === "auth" && isRealResource("auth"));
 }

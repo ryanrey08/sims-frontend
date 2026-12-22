@@ -146,6 +146,8 @@ More detail: [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
 
 Full contract and integration guide: [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md).
 
+The SIMS Laravel backend (`backend-api`) is integrated module by module: setup, the endpoint used by each screen, and what the backend does not support yet are in [docs/BACKEND_INTEGRATION.md](docs/BACKEND_INTEGRATION.md).
+
 ## Mock API
 
 In mock mode `baseQuery` lazy-loads `src/mocks/mockBaseQuery.ts`, which routes the same `{ url, method, params, body }` requests to handlers in `src/mocks/handlers/`. It supports CRUD, search, filters, sorting, pagination, latency, permission checks (403), validation errors (422 with field messages), conflicts (409) and session expiry (401). Data is seeded deterministically and saved to `localStorage`, so changes survive reloads; **Settings → Reset demo data** restores the seed.

@@ -26,6 +26,7 @@ import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { formatCurrency, formatDate, formatNumber, todayISO } from "@/lib/utils/format";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentUser } from "@/store/features/authSlice";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useGetDocumentQuery, useGetDocumentsQuery, useSaveDocumentMutation } from "@/services/api/endpoints/documentsApi";
 import { useGetMasterRecordsQuery } from "@/services/api/endpoints/mastersApi";
 import { useGetProductsQuery } from "@/services/api/endpoints/productsApi";
@@ -139,7 +140,9 @@ function DocumentForm({ def, doc }: { def: DocumentDef; doc?: TransactionDocumen
     const warehouse = warehouseData?.data.find((item) => item.id === id);
     return warehouse ? `${warehouse.code} – ${warehouse.name}` : "—";
   };
-  const { data: existing } = useGetDocumentsQuery({ type: def.key, params: { pageSize: 500 } }, { skip: Boolean(doc) });
+  // The SIMS backend numbers documents itself when they are approved, so no preview is needed there.
+  const serverNumbers = isRealResource(def.key);
+  const { data: existing } = useGetDocumentsQuery({ type: def.key, params: { pageSize: 500 } }, { skip: Boolean(doc) || serverNumbers });
   const productById = useMemo(() => new Map((products?.data ?? []).map((product) => [product.id, product])), [products]);
   const propertyById = useMemo(() => new Map((properties?.data ?? []).map((record) => [record.id, record])), [properties]);
   const itemOptions =
@@ -184,9 +187,10 @@ function DocumentForm({ def, doc }: { def: DocumentDef; doc?: TransactionDocumen
   // Next number preview, e.g. ST-2026-00129 (the API assigns the final number).
   const prefix = documentPrefix(def, fieldValues ?? {});
   const nextNumber = useMemo(() => {
+    if (serverNumbers) return "Assigned on approval";
     const numbers = (existing?.data ?? []).filter((item) => item.number.startsWith(`${prefix}-`)).map((item) => Number(item.number.split("-").pop()) || 0);
     return `${prefix}-${new Date().getFullYear()}-${String(Math.max(100, ...numbers) + 1).padStart(5, "0")}`;
-  }, [existing, prefix]);
+  }, [existing, prefix, serverNumbers]);
   const number = doc?.number ?? nextNumber;
 
   const submit = (mode: "draft" | "submit" | "post") =>
