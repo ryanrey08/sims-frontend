@@ -32,7 +32,7 @@ function sourceLink(row: StockMovement) {
   return null;
 }
 
-function Movements() {
+function Movements({ title = "Stock movements", description = "Audit trail of every receipt, issue, adjustment and transfer." }: ViewHeading) {
   const toast = useToast();
   const warehouseId = useAppSelector(selectWarehouseId);
   const list = useListState({ sortBy: "createdAt", sortOrder: "desc", filters: { productId: useSearchParams().get("productId") ?? "" } });
@@ -92,8 +92,8 @@ function Movements() {
     <>
       <PageHeader
         icon={ArrowRightLeftIcon}
-        title="Stock movements"
-        description="Audit trail of every receipt, issue, adjustment and transfer."
+        title={title}
+        description={description}
         actions={<Button variant="outline" onClick={onExport} loading={exporting} leftIcon={<Download className="h-4 w-4" />}>Export CSV</Button>}
       />
       <Card>
@@ -131,10 +131,13 @@ function Movements() {
   );
 }
 
-export function MovementsView() {
+/** Heading overrides for screens that reuse this view under another menu entry. */
+type ViewHeading = { title?: string; description?: string };
+
+export function MovementsView(props: ViewHeading = {}) {
   return (
     <Suspense>
-      <Movements />
+      <Movements {...props} />
     </Suspense>
   );
 }
