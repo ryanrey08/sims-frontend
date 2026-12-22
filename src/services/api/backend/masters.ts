@@ -129,7 +129,7 @@ const REGISTRIES: Record<string, Registry> = {
     filters: { status: activeFilter, warehouseId: "warehouse_id", type: (value) => ({ type: toEnum(value) }) },
   },
   properties: {
-    path: "master-data/properties",
+    path: "properties",
     toRecord: (row) => {
       const classification = summary(row.classification);
       const unit = summary(row.unit_of_measure);

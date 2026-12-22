@@ -14,12 +14,16 @@ import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ALL_PERMISSIONS } from "@/constants/permissions";
 import { useToast } from "@/hooks/useToast";
-import { useDeleteRoleMutation, useGetRolesQuery } from "@/services/api/endpoints/rolesApi";
+import { isRealResource } from "@/services/api/apiConfig";
+import { useDeleteRoleMutation, useGetPermissionsQuery, useGetRolesQuery } from "@/services/api/endpoints/rolesApi";
 import type { Role } from "@/types/models";
 
 export function RolesListView() {
   const toast = useToast();
   const { data, isLoading, error, refetch } = useGetRolesQuery();
+  // The backend has its own, longer list of permissions.
+  const { data: definitions } = useGetPermissionsQuery(undefined, { skip: !isRealResource("roles") });
+  const total = Math.max(1, definitions?.length ?? ALL_PERMISSIONS.length);
   const [deleteRole, { isLoading: deleting }] = useDeleteRoleMutation();
   const [toDelete, setToDelete] = useState<Role | null>(null);
 
@@ -28,7 +32,7 @@ export function RolesListView() {
       <PageHeader
         icon={ShieldCheckIcon}
         title="Roles & permissions"
-        description="Roles bundle permissions. Every user has exactly one role."
+        description={isRealResource("roles") ? "Roles bundle permissions. Users get their access from their roles." : "Roles bundle permissions. Every user has exactly one role."}
         actions={<ButtonLink href="/roles/new" leftIcon={<Plus className="h-4 w-4" />}>Add role</ButtonLink>}
       />
       {isLoading ? (
@@ -59,11 +63,11 @@ export function RolesListView() {
                 <p className="mt-3 flex-1 text-sm text-muted">{role.description || "No description."}</p>
                 <div className="mt-4">
                   <div className="mb-1 flex justify-between text-xs text-muted">
-                    <span>{role.permissions.length} of {ALL_PERMISSIONS.length} permissions</span>
+                    <span>{role.permissions.length} of {total} permissions</span>
                     <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> {role.userCount} users</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                    <div className="h-full rounded-full bg-brand-700" style={{ width: `${(role.permissions.length / ALL_PERMISSIONS.length) * 100}%` }} />
+                    <div className="h-full rounded-full bg-brand-700" style={{ width: `${Math.min(100, (role.permissions.length / total) * 100)}%` }} />
                   </div>
                 </div>
                 <Link href={`/roles/${role.id}`} className="mt-4 text-sm font-medium text-brand-700 hover:underline">Edit permissions →</Link>

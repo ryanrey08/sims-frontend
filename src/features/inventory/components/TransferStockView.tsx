@@ -22,6 +22,7 @@ import { useGetWarehousesQuery } from "@/services/api/endpoints/warehousesApi";
 import { selectWarehouseId } from "@/store/features/appContextSlice";
 import { transferSchema, type TransferValues } from "../schemas/stockSchemas";
 import { AvailabilityHint } from "./AvailabilityHint";
+import { isRealResource } from "@/services/api/apiConfig";
 
 function TransferStock() {
   const router = useRouter();
@@ -91,7 +92,7 @@ function TransferStock() {
           </CardContent>
           <CardFooter>
             <Button variant="outline" onClick={() => router.push("/inventory")} disabled={isSubmitting}>Back to stock</Button>
-            <Button type="submit" loading={isSubmitting}>Post transfer</Button>
+            <Button type="submit" loading={isSubmitting}>{isRealResource("stock-transfers") ? "Submit for approval" : "Post transfer"}</Button>
           </CardFooter>
         </form>
       </Card>

@@ -168,7 +168,7 @@ const TYPES: Record<string, DocType> = {
   "stock-adjustments": {
     path: "stock-adjustments",
     fields: (row) => ({
-      adjustmentType: label(Object.keys(ADJUSTMENT_TYPES), row.type),
+      adjustmentType: invert(ADJUSTMENT_TYPES)[str(row.type)] ?? str(row.type),
       referenceNo: str(row.reference_no),
       warehouseId: toId(summary(row.warehouse)?.id),
       reason: invert(ADJUSTMENT_REASONS)[str(row.reason)] ?? str(row.reason),

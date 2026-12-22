@@ -27,11 +27,12 @@ import type { DocumentItem, TransactionDocument } from "@/types/records";
 import { ApprovalWorkflow } from "./ApprovalWorkflow";
 import { Attachments } from "./Attachments";
 import { DocStatus, SummaryRows, TotalAmount } from "./parts";
+import { isRealResource } from "@/services/api/apiConfig";
 
 const MAX_REMARKS = 500;
 
 /** Item columns for the read-only views, following each form's mockup. */
-function itemColumns(def: DocumentDef) {
+function itemColumns(def: DocumentDef, doc?: TransactionDocument) {
   const cols: { key: string; label: string; align?: "right"; cell: (item: DocumentItem) => React.ReactNode }[] = [];
   const signed = (value: number) => (value > 0 ? `+${formatNumber(value)}` : formatNumber(value));
   const pill = (tone: "green" | "red" | "blue", value: React.ReactNode) => (
@@ -49,7 +50,9 @@ function itemColumns(def: DocumentDef) {
     cols.push({ key: "quantity", label: "Accepted Qty", align: "right", cell: (item) => pill("green", formatNumber(item.quantity)) });
     cols.push({ key: "rejectedQty", label: "Rejected Qty", align: "right", cell: (item) => pill("red", formatNumber(item.rejectedQty ?? 0)) });
   } else if (def.key === "stock-adjustments") {
-    cols.push({ key: "quantity", label: def.ui.quantityLabel, align: "right", cell: (item) => pill("green", signed(item.quantity)) });
+    // The backend keeps quantities positive and says "Stock Out (Deduct)" on the document instead.
+    const deduct = String(doc?.fields?.adjustmentType ?? "").startsWith("Stock Out");
+    cols.push({ key: "quantity", label: def.ui.quantityLabel, align: "right", cell: (item) => (deduct && item.quantity > 0 ? pill("red", `−${formatNumber(item.quantity)}`) : pill(item.quantity < 0 ? "red" : "green", signed(item.quantity))) });
   } else {
     cols.push({ key: "quantity", label: def.ui.quantityLabel, align: "right", cell: (item) => <b>{formatNumber(item.quantity)}</b> });
   }
@@ -158,7 +161,7 @@ function DocumentDetail({ def, doc }: { def: DocumentDef; doc: TransactionDocume
     { label: "Prepared By", value: doc.createdBy },
   ];
   const half = Math.ceil(info.length / 2);
-  const columns = itemColumns(def);
+  const columns = itemColumns(def, doc);
   const priorRoles = doc.approvals.slice(0, Math.max(0, pendingIndex)).map((step) => step.role);
   const requesterRemarks = [doc.remarks, ...mainFields.filter((field) => field.type === "textarea").map((field) => (doc.fields[field.name] ? `${field.label}: ${doc.fields[field.name]}` : ""))].filter(Boolean).join("\n");
   const lastApproval = [...doc.approvals].reverse().find((step) => step.status === "approved");
@@ -179,7 +182,10 @@ function DocumentDetail({ def, doc }: { def: DocumentDef; doc: TransactionDocume
             {editable && (
               <Can permission={def.createPermission}>
                 <ButtonLink href={`/documents/${def.key}/${doc.id}/edit`} variant="outline" leftIcon={<Pencil className="h-4 w-4" />}>Edit</ButtonLink>
-                <Button onClick={() => run("submit")} loading={isLoading} leftIcon={<Send className="h-4 w-4" />}>Submit for Approval</Button>
+                {/* On the SIMS backend a receiving draft has no submit step: it waits for inspection. */}
+                {!(def.key === "receiving" && isRealResource("receiving")) && (
+                  <Button onClick={() => run("submit")} loading={isLoading} leftIcon={<Send className="h-4 w-4" />}>Submit for Approval</Button>
+                )}
               </Can>
             )}
             {approver && (

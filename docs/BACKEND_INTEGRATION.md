@@ -53,7 +53,7 @@ backend data (`meta.sortable = false`).
 | Categories | `master-data/item-categories` (CRUD) |
 | Suppliers | `master-data/suppliers` (CRUD), its items via `master-data/items?preferred_supplier_id=` |
 | Units, item / property classifications, employees | `master-data/units-of-measure`, `master-data/item-classifications`, `master-data/property-classifications`, `master-data/employees` (CRUD) |
-| Property register | `master-data/properties` (CRUD) |
+| Property register | `properties` (CRUD) |
 | Stock levels, stock inquiry, availability | `GET inventory/stock` (`group_by=warehouse`, `location`, `item`) |
 | Movements | `GET inventory/movements` |
 | Low stock / reorder | `GET inventory/low-stock` |
@@ -76,6 +76,12 @@ back to its preparer as a draft, with the reason shown, to fix and submit again.
 has no return step, so rejecting one cancels it. The backend's final `{id}/reject` is not used by
 the app's screens; documents rejected that way elsewhere show as rejected with their reason.
 Document numbers are assigned by the backend on approval; until then a draft shows `DRAFT-xxxxxx`.
+
+**Separation of duties.** The backend refuses (403) when the same person does two steps of one
+document: whoever requests a document cannot approve it, and whoever approves (or, for receiving,
+inspects) it cannot post it. Running a full workflow therefore needs two or three different users;
+a super admin is not exempt. The app shows the backend's own reason, for example "You approved
+ADJ-2026-00001, so someone else must post it."
 
 ## Not supported by the backend yet
 
@@ -114,3 +120,10 @@ Other actions the backend does not offer, hidden or read-only on backend data:
   the forms list them from the backend.
 - **Receiving** has no submit step: a draft is inspected, then posted.
 - **Purchase order references** on receiving are free text; there are no purchase orders to link.
+- **Line costs.** The backend stores each document line's `unit_cost` as sent, so the forms now
+  send the item's unit cost with every line (the mock API looked it up itself).
+- **Adjustment quantities** are always positive; "Stock Out (Deduct)" on the document gives the
+  direction, and the detail view shows those lines with a minus sign.
+- **Pending migrations.** `GET dashboard` answers 500 on a database that is missing the
+  `sims_property_counts` table; running the backend's pending migrations fixes it. The app shows
+  its error state with "Try again" meanwhile.

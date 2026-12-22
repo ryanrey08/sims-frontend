@@ -239,7 +239,7 @@ export const quickDocuments = {
       fields: {
         adjustmentType: input.direction === "in" ? "Stock In (Add)" : "Stock Out (Deduct)",
         warehouseId: input.warehouseId,
-        reason: "Others",
+        reason: QUICK_ADJUSTMENT_REASONS.find(([prefix]) => input.reason.toLowerCase().startsWith(prefix))?.[1] ?? "Others",
         description: input.reason,
       },
       items: [{ refId: input.productId, quantity: input.quantity }],
@@ -263,6 +263,13 @@ export const quickDocuments = {
     return { data: pendingMovement(saved.data, "stock-transfers", "transfer-out", input.fromWarehouseId, input.quantity) };
   },
 };
+
+/** The quick Adjust Stock form's reason chips, matched onto the backend's adjustment reasons. */
+const QUICK_ADJUSTMENT_REASONS: [string, string][] = [
+  ["physical count", "Inventory Count Variance"],
+  ["damaged", "Damaged / Expired"],
+  ["found stock", "Found Stock"],
+];
 
 function pendingMovement(doc: { id: string; number: string; items: { code?: string; description?: string; unit?: string; refId: string }[] }, type: string, movement: StockMovement["type"], warehouseId: string, quantity: number): StockMovement {
   const line = doc.items[0];

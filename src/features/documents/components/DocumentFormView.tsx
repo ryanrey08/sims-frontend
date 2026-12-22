@@ -209,6 +209,8 @@ function DocumentForm({ def, doc }: { def: DocumentDef; doc?: TransactionDocumen
           countedQty: def.itemMode === "count" ? Number(item.countedQty) : undefined,
           condition: item.condition || undefined,
           remarks: item.remarks || undefined,
+          // The real backend stores each line's cost as sent (the mock API looked it up itself).
+          unitCost: def.itemMode === "property" ? undefined : lineInfo(item).unitCost,
         })),
       };
       try {
@@ -758,7 +760,7 @@ export function DocumentFormView({ type, id }: { type: string; id?: string }) {
   if (!id) return <DocumentForm key={def.key} def={def} />;
   return (
     <QueryBoundary {...query}>
-      {(doc) => (doc.status === "draft" || doc.status === "rejected" ? <DocumentForm def={def} doc={doc} /> : <Unauthorized homeHref={`/documents/${type}/${doc.id}`} />)}
+      {(doc) => ((doc.editable ?? (doc.status === "draft" || doc.status === "rejected")) ? <DocumentForm def={def} doc={doc} /> : <Unauthorized homeHref={`/documents/${type}/${doc.id}`} />)}
     </QueryBoundary>
   );
 }

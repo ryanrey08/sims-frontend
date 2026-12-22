@@ -22,6 +22,7 @@ import { useGetWarehousesQuery } from "@/services/api/endpoints/warehousesApi";
 import { selectWarehouseId } from "@/store/features/appContextSlice";
 import { adjustmentSchema, type AdjustmentValues } from "../schemas/stockSchemas";
 import { AvailabilityHint } from "./AvailabilityHint";
+import { isRealResource } from "@/services/api/apiConfig";
 
 const REASONS = ["Physical count correction", "Damaged / expired", "Found stock", "Returned by department", "Sample / internal use"];
 
@@ -118,7 +119,7 @@ function AdjustStock() {
           </CardContent>
           <CardFooter>
             <Button variant="outline" onClick={() => router.push("/inventory/movements")} disabled={isSubmitting}>View movements</Button>
-            <Button type="submit" loading={isSubmitting}>Post adjustment</Button>
+            <Button type="submit" loading={isSubmitting}>{isRealResource("stock-adjustments") ? "Submit for approval" : "Post adjustment"}</Button>
           </CardFooter>
         </form>
       </Card>
