@@ -20,6 +20,15 @@ import { formatCurrency } from "@/lib/utils/format";
 import { useGetMasterRecordsQuery, useSaveMasterRecordMutation } from "@/services/api/endpoints/mastersApi";
 import type { DocumentAttachment, FieldValue, MasterRecord } from "@/types/records";
 import { Attachments } from "@/features/documents/components/Attachments";
+import { isRealResource } from "@/services/api/apiConfig";
+
+/**
+ * On the SIMS backend: the property number may be left blank (it numbers the unit), the unit and
+ * supplier are records chosen by id, the custodian changes only through property documents, the
+ * status follows from documents (only the maintenance / disposal flag is set here), and photos,
+ * attachments and depreciation settings are not stored.
+ */
+const BACKEND = isRealResource("properties");
 
 const STATUS_OPTIONS = [
   { label: "In Service", value: "available" },
@@ -31,7 +40,7 @@ const opts = (values: string[]) => values.map((value) => ({ label: value, value 
 const money = z.string().refine((value) => value === "" || (!Number.isNaN(Number(value)) && Number(value) >= 0), "Enter an amount of 0 or more.");
 
 const schema = z.object({
-  propertyNo: z.string().trim().min(1, "Property No. is required."),
+  propertyNo: BACKEND ? z.string().trim().max(30) : z.string().trim().min(1, "Property No. is required."),
   description: z.string().trim().min(1, "Description is required.").max(200),
   category: z.string().min(1, "Select a category."),
   propertyType: z.string().min(1, "Select a property type."),
@@ -134,11 +143,13 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
   const [image, setImage] = useState("");
   const [files, setFiles] = useState<DocumentAttachment[]>([]);
   const [save, saveState] = useSaveMasterRecordMutation();
-  const { data: all } = useGetMasterRecordsQuery({ resource: "properties", params: { pageSize: 1000 } }, { skip: !open || Boolean(record) });
+  const { data: all } = useGetMasterRecordsQuery({ resource: "properties", params: { pageSize: 1000 } }, { skip: !open || Boolean(record) || BACKEND });
+  const units = useReferenceOptions(BACKEND ? "units" : undefined);
+  const suppliers = useReferenceOptions(BACKEND ? "suppliers" : undefined);
   const accounts = useReferenceOptions("property-classifications");
   const locations = useReferenceOptions("locations");
   const employees = useReferenceOptions("employees");
-  const nextNo = useMemo(() => `PROP-${String(Math.max(0, ...(all?.data ?? []).map((item) => Number(String(item.propertyNo).replace(/\D/g, "")) || 0)) + 1).padStart(6, "0")}`, [all]);
+  const nextNo = useMemo(() => BACKEND ? "" : `PROP-${String(Math.max(0, ...(all?.data ?? []).map((item) => Number(String(item.propertyNo).replace(/\D/g, "")) || 0)) + 1).padStart(6, "0")}`, [all]);
   const {
     register,
     handleSubmit,
@@ -152,7 +163,7 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
 
   useEffect(() => {
     if (!open) return;
-    reset(toValues(record, nextNo));
+    reset(BACKEND && record ? { ...toValues(record, nextNo), uom: String(record.unitOfMeasureId ?? ""), supplierName: String(record.supplierId ?? ""), status: String(record.flag || record.status || "available") } : toValues(record, nextNo));
     setTab("info");
     setImage(String(record?.imageUrl ?? ""));
     try {
@@ -168,9 +179,18 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
     handleSubmit(
       async (form) => {
         const body: Record<string, FieldValue> = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value === "" ? null : NUMERIC.includes(key as keyof Values) ? Number(value) : value]));
-        body.imageUrl = image || null;
-        body.attachments = files.length ? JSON.stringify(files) : null;
-        if (status) body.status = status;
+        if (BACKEND) {
+          // The selects hold ids; the status select sets the flag, the server keeps the status.
+          body.unitOfMeasureId = form.uom || null;
+          body.supplierId = form.supplierName || null;
+          body.flag = form.status === "for-maintenance" || form.status === "for-disposal" ? form.status : null;
+          delete body.status;
+          delete body.accountableId;
+        } else {
+          body.imageUrl = image || null;
+          body.attachments = files.length ? JSON.stringify(files) : null;
+          if (status) body.status = status;
+        }
         try {
           const saved = await save({ resource: "properties", id: record?.id, body }).unwrap();
           onSaved(saved, !record);
@@ -199,13 +219,13 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
-          {!record && <Button variant="outline" onClick={submit("available")} disabled={isSubmitting}>Save as Draft</Button>}
+          {!record && !BACKEND && <Button variant="outline" onClick={submit("available")} disabled={isSubmitting}>Save as Draft</Button>}
           <Button type="submit" form={formId} loading={isSubmitting} leftIcon={<Save className="h-4 w-4" />}>Save</Button>
         </>
       }
     >
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Property sections">
-        {TABS.map((item) => {
+        {TABS.filter((item) => !BACKEND || item.key !== "attachments").map((item) => {
           const Icon = item.icon;
           return (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={cn("inline-flex h-9 items-center gap-2 rounded-md border px-3 text-[13px] font-semibold", tab === item.key ? "border-[#2f6fd6] bg-[#eaf2fe] text-[#2f6fd6]" : "border-line text-slate-700 hover:bg-slate-50")}>
@@ -220,10 +240,10 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
         <div className={cn("grid gap-4 lg:grid-cols-[2fr_1fr]", tab !== "info" && "hidden")}>
           <FormBlock title="Property Information" icon={Info}>
             <div className="grid gap-x-6 gap-y-3 xl:grid-cols-2">
-              <PField error={errors.propertyNo?.message} name="propertyNo" label="Property No." required>
+              <PField error={errors.propertyNo?.message} name="propertyNo" label="Property No." required={!BACKEND}>
                 <div className="flex gap-2">
-                  <Input {...field("propertyNo")} />
-                  {!record && <Button variant="outline" size="icon" aria-label="Generate the next property number" onClick={() => setValue("propertyNo", nextNo)}><RefreshCw className="h-4 w-4" /></Button>}
+                  <Input placeholder={BACKEND ? "Numbered automatically" : undefined} {...field("propertyNo")} />
+                  {!record && !BACKEND && <Button variant="outline" size="icon" aria-label="Generate the next property number" onClick={() => setValue("propertyNo", nextNo)}><RefreshCw className="h-4 w-4" /></Button>}
                 </div>
               </PField>
               <PField error={errors.serialNo?.message} name="serialNo" label="Serial No." required><Input {...field("serialNo")} /></PField>
@@ -234,7 +254,7 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
               <PField error={errors.propertyType?.message} name="propertyType" label="Property Type" required><Select options={opts(["Equipment", "Furniture", "Vehicle", "Building", "Other"])} {...field("propertyType")} /></PField>
               <PField error={errors.assetTag?.message} name="assetTag" label="Asset Tag / RFID"><Input {...field("assetTag")} /></PField>
               <PField error={errors.classificationId?.message} name="classificationId" label="Account" required><Select key={accounts.options.length} placeholder="Select account" options={accounts.options} {...field("classificationId")} /></PField>
-              <PField error={errors.uom?.message} name="uom" label="UOM"><Select options={opts(["unit", "set", "lot", "pc"])} {...field("uom")} /></PField>
+              <PField error={errors.uom?.message} name="uom" label="UOM">{BACKEND ? <Select key={units.options.length} placeholder="Select unit" options={units.options} {...field("uom")} /> : <Select options={opts(["unit", "set", "lot", "pc"])} {...field("uom")} />}</PField>
             </div>
           </FormBlock>
           <FormBlock title="Property Image" icon={ImageIcon}>
@@ -243,9 +263,10 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
               {image ? <img src={image} alt="Property" className="h-full w-full object-contain" /> : <ImageIcon className="h-10 w-10 text-slate-300" aria-hidden />}
             </div>
             <div className="mt-2 flex gap-2">
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => imageInput.current?.click()} leftIcon={<Upload className="h-3.5 w-3.5" />}>Upload</Button>
-              <Button size="sm" variant="outline" className="text-red-600" disabled={!image} onClick={() => setImage("")} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Remove</Button>
+              <Button size="sm" variant="outline" className="flex-1" disabled={BACKEND} onClick={() => imageInput.current?.click()} leftIcon={<Upload className="h-3.5 w-3.5" />}>Upload</Button>
+              <Button size="sm" variant="outline" className="text-red-600" disabled={!image || BACKEND} onClick={() => setImage("")} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Remove</Button>
             </div>
+            {BACKEND && <p className="mt-2 text-xs text-slate-500">Property photos are not stored by the SIMS server yet.</p>}
             <input
               ref={imageInput}
               type="file"
@@ -281,7 +302,7 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
           <FormBlock title="Acquisition Information" icon={Landmark}>
             <div className="space-y-3">
               <PField error={errors.acquisitionDate?.message} name="acquisitionDate" label="Acquisition Date" required><Input type="date" {...field("acquisitionDate")} /></PField>
-              <PField error={errors.supplierName?.message} name="supplierName" label="Supplier"><Input {...field("supplierName")} /></PField>
+              <PField error={errors.supplierName?.message} name="supplierName" label="Supplier">{BACKEND ? <Select key={suppliers.options.length} placeholder="Select supplier" options={suppliers.options} {...field("supplierName")} /> : <Input {...field("supplierName")} />}</PField>
               <PField error={errors.poNo?.message} name="poNo" label="PO / Reference No."><Input {...field("poNo")} /></PField>
               <PField error={errors.fundingSource?.message} name="fundingSource" label="Funding Source"><Select options={opts(["GAA", "Income", "Trust Fund", "Donation"])} {...field("fundingSource")} /></PField>
               <PField error={errors.warrantyUntil?.message} name="warrantyUntil" label="Warranty Until"><Input type="date" {...field("warrantyUntil")} /></PField>
@@ -297,6 +318,7 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
         </div>
 
         <div className={cn("space-y-4", tab !== "depreciation" && "hidden")}>
+          {BACKEND && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">A projection only: the SIMS server does not store depreciation settings yet.</p>}
           <div className="grid gap-4 lg:grid-cols-3">
             <FormBlock title="Depreciation Information" icon={Calculator}>
               <div className="space-y-3">
@@ -347,9 +369,9 @@ export function PropertyFormModal({ open, record, onClose, onSaved }: { open: bo
             <div className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
               <PField error={errors.locationId?.message} name="locationId" label="Location" required><Select key={locations.options.length} placeholder="Select location" options={locations.options} {...field("locationId")} /></PField>
               <PField error={errors.department?.message} name="department" label="Department / Unit"><Input {...field("department")} /></PField>
-              <PField error={errors.accountableId?.message} name="accountableId" label="Custodian"><Select key={employees.options.length} placeholder="Not assigned" options={employees.options} {...field("accountableId")} /></PField>
+              <PField error={errors.accountableId?.message} name="accountableId" label="Custodian"><Select key={employees.options.length} placeholder="Not assigned" options={employees.options} disabled={BACKEND} {...field("accountableId")} /></PField>
               <PField error={errors.condition?.message} name="condition" label="Condition" required><Select options={opts(["Serviceable", "For Repair", "Unserviceable"])} {...field("condition")} /></PField>
-              <PField error={errors.status?.message} name="status" label="Status" required><Select className="font-semibold text-[#1a7f46]" options={STATUS_OPTIONS} {...field("status")} /></PField>
+              <PField error={errors.status?.message} name="status" label="Status" required><Select className="font-semibold text-[#1a7f46]" options={BACKEND ? STATUS_OPTIONS.filter((option) => option.value !== "assigned" || values.status === "assigned") : STATUS_OPTIONS} disabled={BACKEND && values.status === "assigned"} {...field("status")} /></PField>
             </div>
           </FormBlock>
         </div>

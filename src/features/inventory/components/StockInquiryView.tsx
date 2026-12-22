@@ -29,7 +29,7 @@ import type { Product } from "@/types/models";
 import { DocLink } from "@/features/documents/components/parts";
 
 type DetailTab = "movement" | "warehouse" | "reservations" | "reorder" | "history";
-const INBOUND = new Set(["receipt", "adjustment-in", "transfer-in"]);
+const INBOUND = new Set(["receipt", "adjustment-in", "transfer-in", "return-in"]);
 
 /** "Stock Inquiry" screen (mockup p39). */
 export function StockInquiryView() {

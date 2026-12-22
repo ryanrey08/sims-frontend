@@ -17,6 +17,8 @@ import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/hooks/useToast";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { requiredString, optionalString } from "@/schemas/common";
+import { useReferenceOptions } from "@/hooks/useReferenceOptions";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useSaveMasterRecordMutation } from "@/services/api/endpoints/mastersApi";
 import type { MasterRecord } from "@/types/records";
 
@@ -29,6 +31,8 @@ export const ZONE_OPTIONS: SelectOption[] = [
   { label: "Zone D", value: "D" },
 ];
 const UOM_OPTIONS: SelectOption[] = ["pcs", "box", "pallet", "kg", "liter"].map((value) => ({ label: value, value }));
+/** On the SIMS backend the capacity unit is a unit-of-measure record, chosen by id. */
+const BACKEND = isRealResource("locations");
 
 const schema = z.object({
   code: requiredString("Location code", 30),
@@ -72,7 +76,7 @@ function toValues(record?: MasterRecord, warehouseId = ""): Values {
     rack: String(record?.rack ?? ""),
     bin: String(record?.bin ?? ""),
     capacity: record?.capacity === undefined || record?.capacity === null ? "" : String(record.capacity),
-    uom: String(record?.uom ?? "pcs"),
+    uom: BACKEND ? String(record?.capacityUnitId ?? "") : String(record?.uom ?? "pcs"),
     description: String(record?.description ?? ""),
     allowReceiving: flag("allowReceiving", true),
     allowIssuance: flag("allowIssuance", true),
@@ -102,6 +106,8 @@ export function LocationFormModal({
   const formId = useId();
   const toast = useToast();
   const [save, saveState] = useSaveMasterRecordMutation();
+  const units = useReferenceOptions(BACKEND ? "units" : undefined);
+  const unitOptions = BACKEND ? units.options.map((option) => ({ ...option, label: option.label.split(" — ")[0] })) : UOM_OPTIONS;
   const {
     register,
     handleSubmit,
@@ -121,7 +127,13 @@ export function LocationFormModal({
       const saved = await save({
         resource: "locations",
         id: record?.id,
-        body: { ...values, code: values.code.toUpperCase(), capacity: capacity === "" ? null : Number(capacity), status: isActive ? "active" : "inactive" },
+        body: {
+          ...values,
+          ...(BACKEND ? { capacityUnitId: values.uom || null } : {}),
+          code: values.code.toUpperCase(),
+          capacity: capacity === "" ? null : Number(capacity),
+          status: isActive ? "active" : "inactive",
+        },
       }).unwrap();
       onSaved(saved, !record);
     } catch (error) {
@@ -186,7 +198,7 @@ export function LocationFormModal({
                 <div className="flex gap-2">
                   <Input inputMode="numeric" placeholder="0" className="min-w-0 flex-1" {...field("capacity")} />
                   <div className="w-24">
-                    <Select options={UOM_OPTIONS} aria-label="Unit of measure" {...register("uom")} />
+                    <Select key={unitOptions.length} options={unitOptions} placeholder={BACKEND ? "Unit" : undefined} aria-label="Unit of measure" {...register("uom")} />
                   </div>
                 </div>
               </HField>

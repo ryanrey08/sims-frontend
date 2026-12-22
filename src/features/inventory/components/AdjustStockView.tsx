@@ -22,6 +22,7 @@ import { useGetWarehousesQuery } from "@/services/api/endpoints/warehousesApi";
 import { selectWarehouseId } from "@/store/features/appContextSlice";
 import { adjustmentSchema, type AdjustmentValues } from "../schemas/stockSchemas";
 import { AvailabilityHint } from "./AvailabilityHint";
+import { isRealResource } from "@/services/api/apiConfig";
 
 const REASONS = ["Physical count correction", "Damaged / expired", "Found stock", "Returned by department", "Sample / internal use"];
 
@@ -52,7 +53,8 @@ function AdjustStock() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       const movement = await createAdjustment(values).unwrap();
-      toast.success("Stock adjusted", `${movement.productName}: new balance ${movement.balanceAfter} ${movement.unit} (${movement.reference})`);
+      if (movement.pendingApproval) toast.success("Adjustment submitted for approval", `${movement.reference}: ${movement.productName}. Stock changes when it is approved and posted.`);
+      else toast.success("Stock adjusted", `${movement.productName}: new balance ${movement.balanceAfter} ${movement.unit} (${movement.reference})`);
       // Reset quantity and reason for the next adjustment, keep the selections.
       reset({ ...values, quantity: 1, reason: "" });
     } catch (error) {
@@ -117,7 +119,7 @@ function AdjustStock() {
           </CardContent>
           <CardFooter>
             <Button variant="outline" onClick={() => router.push("/inventory/movements")} disabled={isSubmitting}>View movements</Button>
-            <Button type="submit" loading={isSubmitting}>Post adjustment</Button>
+            <Button type="submit" loading={isSubmitting}>{isRealResource("stock-adjustments") ? "Submit for approval" : "Post adjustment"}</Button>
           </CardFooter>
         </form>
       </Card>

@@ -2,6 +2,8 @@ import type { ListParams, Paginated } from "@/types/api";
 import type { StockLevel, StockMovement, StockSummary } from "@/types/models";
 import { cleanParams } from "@/lib/utils/query";
 import { baseApi } from "../baseApi";
+import { inventory, quickDocuments } from "../backend/inventory";
+import { dual } from "../backend/dual";
 
 export interface AdjustmentRequest {
   productId: string;
@@ -25,27 +27,27 @@ const STOCK_CHANGED = ["Stock", "Movement", "Dashboard", "Report", "Activity", "
 export const inventoryApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getStockLevels: build.query<Paginated<StockLevel>, ListParams>({
-      query: (params) => ({ url: "/inventory/stock", params: cleanParams(params) }),
+      queryFn: dual("inventory", (params) => ({ url: "/inventory/stock", params: cleanParams(params) }), inventory.stock),
       providesTags: ["Stock"],
     }),
     getStockSummary: build.query<StockSummary, { warehouseId?: string }>({
-      query: (params) => ({ url: "/inventory/summary", params: cleanParams(params) }),
+      queryFn: dual("inventory", (params) => ({ url: "/inventory/summary", params: cleanParams(params) }), (api, params) => inventory.summary(api, params.warehouseId)),
       providesTags: ["Stock"],
     }),
     getMovements: build.query<Paginated<StockMovement>, ListParams>({
-      query: (params) => ({ url: "/inventory/movements", params: cleanParams(params) }),
+      queryFn: dual("inventory", (params) => ({ url: "/inventory/movements", params: cleanParams(params) }), inventory.movements),
       providesTags: ["Movement"],
     }),
     getAvailability: build.query<{ productId: string; warehouseId: string; quantity: number }, { productId: string; warehouseId: string }>({
-      query: (params) => ({ url: "/inventory/availability", params }),
+      queryFn: dual("inventory", (params) => ({ url: "/inventory/availability", params }), (api, params) => inventory.availability(api, params.productId, params.warehouseId)),
       providesTags: ["Stock"],
     }),
     createAdjustment: build.mutation<StockMovement, AdjustmentRequest>({
-      query: (body) => ({ url: "/inventory/adjustments", method: "POST", body }),
+      queryFn: dual("stock-adjustments", (body) => ({ url: "/inventory/adjustments", method: "POST", body }), quickDocuments.adjust),
       invalidatesTags: [...STOCK_CHANGED],
     }),
     createTransfer: build.mutation<StockMovement, TransferRequest>({
-      query: (body) => ({ url: "/inventory/transfers", method: "POST", body }),
+      queryFn: dual("stock-transfers", (body) => ({ url: "/inventory/transfers", method: "POST", body }), quickDocuments.transfer),
       invalidatesTags: [...STOCK_CHANGED],
     }),
   }),

@@ -35,7 +35,11 @@ export function formatPercent(value: number, digits = 1) {
   return `${value.toFixed(digits)}%`;
 }
 
+/** NaN marks a figure the server does not keep (e.g. stock value on the SIMS backend): shown as a dash. */
+const unknown = (value: number) => typeof value === "number" && Number.isNaN(value);
+
 export function formatNumber(value: number) {
+  if (unknown(value)) return "—";
   return new Intl.NumberFormat("en-PH").format(value);
 }
 
@@ -60,5 +64,6 @@ const currencyFormatter = new Intl.NumberFormat("en-PH", { style: "currency", cu
 const compactCurrency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", notation: "compact", maximumFractionDigits: 1 });
 
 export function formatCurrency(value: number, compact = false) {
+  if (unknown(value)) return "—";
   return (compact ? compactCurrency : currencyFormatter).format(value || 0);
 }

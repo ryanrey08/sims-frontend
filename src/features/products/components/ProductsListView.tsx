@@ -27,6 +27,8 @@ import { usePermissions } from "@/hooks/usePermission";
 import { useToast } from "@/hooks/useToast";
 import { exportToCsv, pickCsvFile } from "@/lib/utils/csv";
 import { formatCurrency, formatNumber } from "@/lib/utils/format";
+import { useReferenceOptions } from "@/hooks/useReferenceOptions";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useGetCategoriesQuery } from "@/services/api/endpoints/categoriesApi";
 import { useCreateProductMutation, useDeleteProductMutation, useGetProductsQuery } from "@/services/api/endpoints/productsApi";
 import type { Product } from "@/types/models";
@@ -47,6 +49,9 @@ function ItemMaster() {
   const { data, isLoading, isFetching, error, refetch } = useGetProductsQuery(list.params);
   const { data: all } = useGetProductsQuery({ pageSize: 1000 });
   const { data: categories } = useGetCategoriesQuery();
+  // On the SIMS backend an item type is an item classification, filtered by id.
+  const classifications = useReferenceOptions(isRealResource("products") ? "item-classifications" : undefined);
+  const itemTypeOptions = isRealResource("products") ? classifications.options : ITEM_TYPE_OPTIONS;
   const [createProduct] = useCreateProductMutation();
   const [deleteProduct, { isLoading: deleting }] = useDeleteProductMutation();
   const [toDelete, setToDelete] = useState<Product | null>(null);
@@ -222,7 +227,7 @@ function ItemMaster() {
                 <SearchInput value={list.search} onChange={list.setSearch} placeholder="Search by item code, description, or barcode..." label="Search items" />
               </div>
               <FilterSelect layout="stacked" label="Category" allLabel="All Categories" value={draft.categoryId ?? list.filters.categoryId ?? ""} onChange={(value) => setDraft((current) => ({ ...current, categoryId: value }))} options={(categories?.data ?? []).map((item) => ({ label: item.name, value: item.id }))} />
-              <FilterSelect layout="stacked" label="Item Type" allLabel="All Types" value={draft.itemType ?? list.filters.itemType ?? ""} onChange={(value) => setDraft((current) => ({ ...current, itemType: value }))} options={ITEM_TYPE_OPTIONS} />
+              <FilterSelect layout="stacked" label="Item Type" allLabel="All Types" value={draft.itemType ?? list.filters.itemType ?? ""} onChange={(value) => setDraft((current) => ({ ...current, itemType: value }))} options={itemTypeOptions} />
               <FilterSelect layout="stacked" label="Status" allLabel="All Statuses" value={draft.status ?? list.filters.status ?? ""} onChange={(value) => setDraft((current) => ({ ...current, status: value }))} options={PRODUCT_STATUS_OPTIONS} />
               <Button leftIcon={<Search className="h-4 w-4" />} onClick={() => Object.entries(draft).forEach(([key, value]) => list.setFilter(key, value))}>Search</Button>
               {list.hasActiveFilters && <Button variant="ghost" onClick={() => { setDraft({}); list.resetFilters(); }}>Reset</Button>}

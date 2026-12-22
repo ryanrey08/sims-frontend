@@ -107,7 +107,7 @@ export function WarehousesListView({ initialForm = "closed", editId }: { initial
         { label: "Edit", icon: Pencil, inline: true, onSelect: () => setForm({ mode: "edit", warehouse: row }), hidden: !canManage },
         { label: "View locations", icon: MapPin, inline: true, danger: true, onSelect: () => router.push(`/warehouses/locations?warehouseId=${row.id}`) },
         { label: "View warehouse", icon: Eye, onSelect: () => router.push(`/warehouses/${row.id}`) },
-        { label: "Stock transfer", icon: ArrowLeftRight, onSelect: () => router.push("/transfers/new") },
+        { label: "Stock transfer", icon: ArrowLeftRight, onSelect: () => router.push(`/documents/stock-transfers/new?fromWarehouseId=${row.id}`) },
         { label: "Delete", icon: Trash2, danger: true, onSelect: () => setToDelete(row), hidden: !canManage },
       ]}
     />

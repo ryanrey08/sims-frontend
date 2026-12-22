@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { MOVEMENT_TYPE_OPTIONS } from "@/constants/options";
-import { INBOUND_TYPES } from "@/constants/status";
+import { isInbound } from "@/constants/status";
 import { useListState } from "@/hooks/useListState";
 import { useToast } from "@/hooks/useToast";
 import { useAppSelector } from "@/lib/redux/hooks";
@@ -28,10 +28,11 @@ import type { StockMovement } from "@/types/models";
 function sourceLink(row: StockMovement) {
   if (row.sourceType === "purchase-order" && row.sourceId) return `/purchase-orders/${row.sourceId}`;
   if (row.sourceType === "requisition" && row.sourceId) return `/requisitions/${row.sourceId}`;
+  if (row.sourceDocument && row.sourceId) return `/documents/${row.sourceDocument}/${row.sourceId}`;
   return null;
 }
 
-function Movements() {
+function Movements({ title = "Stock movements", description = "Audit trail of every receipt, issue, adjustment and transfer." }: ViewHeading) {
   const toast = useToast();
   const warehouseId = useAppSelector(selectWarehouseId);
   const list = useListState({ sortBy: "createdAt", sortOrder: "desc", filters: { productId: useSearchParams().get("productId") ?? "" } });
@@ -54,7 +55,7 @@ function Movements() {
     { key: "type", header: "Type", sortable: true, cell: (row) => <StatusBadge status={row.type} /> },
     { key: "warehouseName", header: "Warehouse", hideOnMobile: true, cell: (row) => row.warehouseName },
     { key: "quantity", header: "Qty", align: "right", cell: (row) => {
-      const inbound = (INBOUND_TYPES as readonly string[]).includes(row.type);
+      const inbound = isInbound(row);
       return <span className={inbound ? "font-semibold text-emerald-700" : "font-semibold text-red-600"}>{inbound ? "+" : "−"}{row.quantity} {row.unit}</span>;
     } },
     { key: "balanceAfter", header: "Balance", align: "right", hideOnMobile: true, cell: (row) => row.balanceAfter },
@@ -76,7 +77,7 @@ function Movements() {
         { header: "SKU", value: (row) => row.sku },
         { header: "Product", value: (row) => row.productName },
         { header: "Warehouse", value: (row) => row.warehouseName },
-        { header: "Quantity", value: (row) => ((INBOUND_TYPES as readonly string[]).includes(row.type) ? row.quantity : -row.quantity) },
+        { header: "Quantity", value: (row) => (isInbound(row) ? row.quantity : -row.quantity) },
         { header: "Balance after", value: (row) => row.balanceAfter },
         { header: "Reason", value: (row) => row.reason },
         { header: "Performed by", value: (row) => row.performedBy },
@@ -91,8 +92,8 @@ function Movements() {
     <>
       <PageHeader
         icon={ArrowRightLeftIcon}
-        title="Stock movements"
-        description="Audit trail of every receipt, issue, adjustment and transfer."
+        title={title}
+        description={description}
         actions={<Button variant="outline" onClick={onExport} loading={exporting} leftIcon={<Download className="h-4 w-4" />}>Export CSV</Button>}
       />
       <Card>
@@ -130,10 +131,13 @@ function Movements() {
   );
 }
 
-export function MovementsView() {
+/** Heading overrides for screens that reuse this view under another menu entry. */
+type ViewHeading = { title?: string; description?: string };
+
+export function MovementsView(props: ViewHeading = {}) {
   return (
     <Suspense>
-      <Movements />
+      <Movements {...props} />
     </Suspense>
   );
 }

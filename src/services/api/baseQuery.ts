@@ -43,7 +43,10 @@ export function normalizeError(error: FetchBaseQueryError): ApiError {
             : error.status >= 500
               ? "The server encountered an error. Please try again later."
               : "The request could not be completed.";
-    return { status: error.status, message: data.message ?? data.detail ?? fallback, errors };
+    // Laravel's generic 422 text says nothing; a form without that field shows the field's own message.
+    const generic = !data.message && data.detail === "The given data was invalid.";
+    const firstFieldError = errors ? Object.values(errors)[0]?.[0] : undefined;
+    return { status: error.status, message: (generic && firstFieldError) || (data.message ?? data.detail ?? fallback), errors };
   }
   if (error.status === "FETCH_ERROR") {
     return { status: error.status, message: "Unable to reach the server. Check your connection or API URL." };
@@ -58,7 +61,7 @@ export function normalizeError(error: FetchBaseQueryError): ApiError {
 }
 
 /** Real backend: fetchBaseQuery + auth header + normalized errors + 401 handling. */
-const realBaseQuery: AppBaseQuery = async (args, api, extraOptions) => {
+export const realBaseQuery: AppBaseQuery = async (args, api, extraOptions) => {
   const result = await rawRealBaseQuery(args, api, extraOptions);
   if (result.error) {
     const error = normalizeError(result.error);

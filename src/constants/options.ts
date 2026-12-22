@@ -48,6 +48,9 @@ export const MOVEMENT_TYPE_OPTIONS: SelectOption[] = [
   { label: "Adjustment −", value: "adjustment-out" },
   { label: "Transfer in", value: "transfer-in" },
   { label: "Transfer out", value: "transfer-out" },
+  { label: "Return in", value: "return-in" },
+  { label: "Return out", value: "return-out" },
+  { label: "Reversal", value: "reversal" },
 ];
 export const PO_STATUS_OPTIONS: SelectOption[] = [
   { label: "Draft", value: "draft" },

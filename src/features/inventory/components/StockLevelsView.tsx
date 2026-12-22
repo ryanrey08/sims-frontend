@@ -30,7 +30,7 @@ import type { StockLevel } from "@/types/models";
 import { StockNavTabs } from "./StockNavTabs";
 
 /** "Stock Management" screen (mockup p14). */
-function StockManagement() {
+function StockManagement({ title = "Stock Management", description = "Monitor inventory levels, stock movements, and replenishment across warehouses." }: ViewHeading) {
   const router = useRouter();
   const list = useListState({ sortBy: "sku", filters: { stockStatus: useSearchParams().get("stockStatus") ?? "" } });
   const [view, setView] = useState<"list" | "grid">("list");
@@ -73,8 +73,8 @@ function StockManagement() {
     <>
       <PageHeader
         icon={BoxesIcon}
-        title="Stock Management"
-        description="Monitor inventory levels, stock movements, and replenishment across warehouses."
+        title={title}
+        description={description}
         actions={
           <>
             <Can permission={PERMISSIONS.inventoryAdjust}>
@@ -163,10 +163,13 @@ function StockManagement() {
   );
 }
 
-export function StockLevelsView() {
+/** Heading overrides for screens that reuse this view under another menu entry. */
+type ViewHeading = { title?: string; description?: string };
+
+export function StockLevelsView(props: ViewHeading = {}) {
   return (
     <Suspense>
-      <StockManagement />
+      <StockManagement {...props} />
     </Suspense>
   );
 }

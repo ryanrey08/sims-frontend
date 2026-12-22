@@ -11,4 +11,6 @@ const base = {
 
 export const createUserSchema = z.object({ ...base, password: passwordField });
 export const updateUserSchema = z.object({ ...base, password: z.string().optional() });
+/** SIMS backend: it sets a temporary password itself and keeps no departments. */
+export const backendUserSchema = z.object({ ...base, department: z.string(), password: z.string().optional() });
 export type UserFormValues = z.infer<typeof createUserSchema>;

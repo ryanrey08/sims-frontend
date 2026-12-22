@@ -16,6 +16,7 @@ import { Breadcrumbs } from "./Breadcrumbs";
 import { Header } from "./Header";
 import { MobileNav } from "./MobileNav";
 import { Sidebar } from "./Sidebar";
+import { DemoDataNotice } from "@/components/common/DemoDataNotice";
 
 /**
  * Authenticated application shell: guards the session, checks route permissions,
@@ -58,6 +59,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <div className={cn("flex min-h-screen flex-col pt-16 transition-[padding] duration-200", collapsed ? "lg:pl-[72px]" : "lg:pl-64")}>
         <main id="main-content" className="w-full flex-1 px-4 py-4 sm:px-6">
           <Breadcrumbs />
+          {allowed && <DemoDataNotice />}
           {allowed ? children : <Unauthorized homeHref={firstAllowedPath(can)} />}
         </main>
       </div>

@@ -37,6 +37,12 @@ export const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   "adjustment-out": { label: "Adjustment −", tone: "danger" },
   "transfer-in": { label: "Transfer in", tone: "purple" },
   "transfer-out": { label: "Transfer out", tone: "neutral" },
+  "return-in": { label: "Return in", tone: "success" },
+  "return-out": { label: "Return out", tone: "warning" },
+  reversal: { label: "Reversal", tone: "danger" },
+  reversed: { label: "Reversed", tone: "danger" },
+  inspected: { label: "Inspected", tone: "info" },
+  submitted: { label: "Submitted", tone: "warning" },
   low: { label: "Low", tone: "neutral" },
   normal: { label: "Normal", tone: "info" },
   high: { label: "High", tone: "warning" },
@@ -52,4 +58,9 @@ export const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   "cold storage": { label: "Cold Storage", tone: "info" },
 };
 
-export const INBOUND_TYPES = ["receipt", "adjustment-in", "transfer-in"] as const;
+export const INBOUND_TYPES = ["receipt", "adjustment-in", "transfer-in", "return-in"] as const;
+
+/** Whether a movement brought stock in. The SIMS backend says so itself (a reversal goes either way). */
+export function isInbound(movement: { type: string; inbound?: boolean }) {
+  return movement.inbound ?? (INBOUND_TYPES as readonly string[]).includes(movement.type);
+}

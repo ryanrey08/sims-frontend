@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ALL_PERMISSIONS, type Permission } from "@/constants/permissions";
+import { isRealResource } from "@/services/api/apiConfig";
 import { useToast } from "@/hooks/useToast";
 import { applyServerErrors, nonFieldError } from "@/lib/utils/errors";
 import { optionalString, requiredString } from "@/schemas/common";
@@ -23,7 +24,8 @@ import type { Role } from "@/types/models";
 const roleSchema = z.object({
   name: requiredString("Role name", 40),
   description: optionalString(200),
-  permissions: z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])).min(1, "Select at least one permission."),
+  // The SIMS backend's roles hold its own permission keys, so any listed key is accepted there.
+  permissions: (isRealResource("roles") ? (z.array(z.string()) as unknown as z.ZodArray<z.ZodType<Permission>>) : z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]]))).min(1, "Select at least one permission."),
 });
 type RoleValues = z.infer<typeof roleSchema>;
 

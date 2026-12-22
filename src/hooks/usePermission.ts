@@ -18,3 +18,18 @@ export function usePermissions() {
   );
   return { can, permissions };
 }
+
+/**
+ * Whether the signed-in user holds one of the backend's own permissions (real mode). A super
+ * admin holds them all; in mock mode, or without backend grants, `fallback` decides.
+ */
+export function useBackendGrant() {
+  const user = useAppSelector((state) => state.auth.user);
+  return useCallback(
+    (grant: string | undefined, fallback: boolean) => {
+      if (!grant || !user?.grants) return fallback;
+      return Boolean(user.isSuperAdmin) || user.grants.includes(grant);
+    },
+    [user],
+  );
+}

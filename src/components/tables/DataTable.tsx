@@ -91,10 +91,10 @@ export function DataTable<T>({
                   <th
                     key={column.key}
                     scope="col"
-                    aria-sort={column.sortable ? (ariaSort ?? "none") : undefined}
+                    aria-sort={column.sortable && meta?.sortable !== false ? (ariaSort ?? "none") : undefined}
                     className={cn("whitespace-nowrap px-3 py-2.5 text-[12px] font-bold text-ink", alignClass(column.align), column.className)}
                   >
-                    {column.sortable && onSort ? (
+                    {column.sortable && onSort && meta?.sortable !== false ? (
                       <button type="button" onClick={() => onSort(key)} className="inline-flex items-center gap-1 hover:text-brand-600">
                         {column.header}
                         {sortIcon(column)}

@@ -28,6 +28,8 @@ export interface Product extends Timestamps {
   description: string;
   categoryId: ID;
   unit: string;
+  /** SIMS backend: the unit of measure's id (`unit` holds its code for display). */
+  unitId?: ID;
   unitCost: number;
   reorderLevel: number;
   reorderQuantity: number;
@@ -36,6 +38,10 @@ export interface Product extends Timestamps {
   status: "active" | "discontinued";
   /** Item Master details (mockup p38). */
   itemType?: string;
+  /** SIMS backend: the item classification's id (`itemType` holds its name for display). */
+  itemClassificationId?: ID;
+  /** SIMS backend: supply (stock) or property (registered as units of property). */
+  kind?: "supply" | "property";
   shortDescription?: string;
   subcategory?: string;
   itemGroup?: string;
@@ -59,6 +65,8 @@ export interface Product extends Timestamps {
   reservedStock?: number;
   stockValue?: number;
   stockStatus?: StockStatus;
+  /** SIMS backend low-stock list: what to order to get back to the maximum stock. */
+  suggestedQuantity?: number;
 }
 
 export interface Supplier extends Timestamps {
@@ -121,6 +129,8 @@ export interface StockLevel {
   reorderLevel?: number;
   warehouseName?: string;
   warehouseCode?: string;
+  /** SIMS backend: the storage location, when stock is listed by location. */
+  locationName?: string;
   /** Quantity held by pending issuances, transfers and stock-out adjustments. */
   reserved?: number;
   available?: number;
@@ -137,7 +147,7 @@ export interface StockSummary {
   valueTrend: ChartPoint[];
 }
 
-export type MovementType = "receipt" | "issue" | "adjustment-in" | "adjustment-out" | "transfer-in" | "transfer-out";
+export type MovementType = "receipt" | "issue" | "adjustment-in" | "adjustment-out" | "transfer-in" | "transfer-out" | "return-in" | "return-out" | "reversal";
 
 export interface StockMovement {
   id: ID;
@@ -152,8 +162,16 @@ export interface StockMovement {
   reason: string;
   performedBy: string;
   createdAt: string;
-  sourceType?: "purchase-order" | "requisition" | "adjustment" | "transfer";
+  /** Mock: purchase-order | requisition | adjustment | transfer. Backend: receiving, issuance, transfer, stock-return, adjustment, physical-count, property, reversal. */
+  sourceType?: string;
   sourceId?: ID;
+  /** SIMS backend: the document type (documents/[type]) that `sourceId` opens. */
+  sourceDocument?: string;
+  /** SIMS backend: whether the stock came in (reversals go either way). */
+  inbound?: boolean;
+  /** SIMS backend quick forms: a document was filed for approval; stock moves when it is posted. */
+  pendingApproval?: boolean;
+  locationName?: string;
   /** Derived */
   sku?: string;
   productName?: string;
@@ -253,6 +271,8 @@ export interface User extends Timestamps {
   lastLoginAt: string | null;
   /** Derived */
   roleName?: string;
+  /** SIMS backend: every role the user holds (`roleId` is the first). */
+  roleIds?: ID[];
 }
 
 export interface AuthUser {
@@ -263,6 +283,9 @@ export interface AuthUser {
   roleName: string;
   department: string;
   permissions: Permission[];
+  /** The backend's own permission keys (e.g. "stock_transfers.approve"), for finer checks in real mode. */
+  grants?: string[];
+  isSuperAdmin?: boolean;
 }
 
 export interface SystemSettings {
@@ -322,6 +345,10 @@ export interface DashboardSummary {
   stockStatus: ChartPoint[];
   lowStockItems: Product[];
   recentMovements: StockMovement[];
+  /** SIMS backend: warehouses and locations in use. */
+  places?: { warehouses: number; locations: number };
+  /** SIMS backend: documents waiting for a step (approval, posting, issue…), by kind. */
+  waiting?: Record<"receiving" | "requisitions" | "transfers" | "adjustments" | "returns" | "counts" | "property", number>;
 }
 
 export interface ValuationReport {
